@@ -1,0 +1,6 @@
+#!/bin/bash
+# No-op rustup shim: toolchain management is handled by scripts/build.sh (platform-tools on PATH).
+case "$1 $2" in
+  "toolchain list") echo "solana"; echo "nightly";;
+esac
+exit 0

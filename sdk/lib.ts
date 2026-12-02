@@ -1,0 +1,114 @@
+// StrikeBoard TS client helpers (PDAs, IDL/program loading, Pyth helpers).
+// Devnet technical demo. Test tokens have no value. No real-money markets.
+import * as anchor from "@coral-xyz/anchor";
+import { BN, Program, Provider } from "@coral-xyz/anchor";
+import { PublicKey } from "@solana/web3.js";
+import { createHash } from "crypto";
+import idl from "../target/idl/strikeboard.json";
+import type { Strikeboard } from "../target/types/strikeboard";
+
+export const IDL = idl as Strikeboard;
+export const PROGRAM_ID = new PublicKey(idl.address);
+/** Pyth Solana Receiver program (same id on devnet & mainnet). */
+export const PYTH_RECEIVER_ID = new PublicKey("rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ");
+/** Pyth price feed ids (hex, no 0x). */
+export const FEEDS = {
+  "SOL/USD": "ef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d",
+  "BTC/USD": "e62df6c8b4a85fe1a67db44dc12de5db330f7ac66b72dc658afedf0f4a415b43",
+  "ETH/USD": "ff61491a931112ddf1bd8147cd1b641375f79f5825126d665480874634fd0ace",
+} as const;
+
+export const MIN_BUY_LAMPORTS = 1_000_000;
+export const VOID_GRACE_SECS = 3600;
+
+export function getProgram(provider: Provider): Program<Strikeboard> {
+  return new Program<Strikeboard>(IDL, provider);
+}
+
+const u64le = (n: number | bigint | BN) => new BN(n.toString()).toArrayLike(Buffer, "le", 8);
+
+export function configPda(programId = PROGRAM_ID): PublicKey {
+  return PublicKey.findProgramAddressSync([Buffer.from("config")], programId)[0];
+}
+export function marketPda(marketId: number | bigint | BN, programId = PROGRAM_ID): PublicKey {
+  return PublicKey.findProgramAddressSync([Buffer.from("market"), u64le(marketId)], programId)[0];
+}
+export function vaultPda(market: PublicKey, programId = PROGRAM_ID): PublicKey {
+  return PublicKey.findProgramAddressSync([Buffer.from("vault"), market.toBuffer()], programId)[0];
+}
+export function positionPda(market: PublicKey, owner: PublicKey, programId = PROGRAM_ID): PublicKey {
+  return PublicKey.findProgramAddressSync(
+    [Buffer.from("position"), market.toBuffer(), owner.toBuffer()],
+    programId
+  )[0];
+}
+
+export function feedIdBytes(hex: string): number[] {
+  const h = hex.replace(/^0x/, "");
+  if (h.length !== 64) throw new Error("feed id must be 32 bytes hex");
+  return Array.from(Buffer.from(h, "hex"));
+}
+
+/** Encode a decimal strike like "151.25" as (price, expo) with the given exponent (e.g. -8, Pyth-style). */
+export function encodeStrike(decimal: string, expo = -8): { price: BN; expo: number } {
+  const [int, frac = ""] = decimal.split(".");
+  const digits = -expo;
+  if (frac.length > digits) throw new Error("too many decimals for expo");
+  return { price: new BN(int + frac.padEnd(digits, "0")), expo };
+}
+
+/** Anchor account discriminator: sha256("account:<Name>")[..8]. */
+export function accountDiscriminator(name: string): Buffer {
+  return createHash("sha256").update(`account:${name}`).digest().subarray(0, 8);
+}
+
+export const PRICE_UPDATE_V2_LEN = 134;
+
+export interface PriceMessage {
+  feedId: Buffer | number[];
+  price: bigint;
+  conf: bigint;
+  exponent: number;
+  publishTime: bigint;
+  prevPublishTime?: bigint;
+  emaPrice?: bigint;
+  emaConf?: bigint;
+}
+
+/**
+ * Borsh-encode a `PriceUpdateV2` account (pyth-solana-receiver-sdk 1.0.1 layout):
+ * disc(8) | write_authority(32) | verification_level (Partial{u8}=0+u8 | Full=1) |
+ * feed_id(32) price(i64) conf(u64) exponent(i32) publish_time(i64) prev_publish_time(i64)
+ * ema_price(i64) ema_conf(u64) | posted_slot(u64). Account is always allocated at 134 bytes.
+ * Used by tests to inject fake price accounts; real ones are posted by the Pyth receiver.
+ */
+export function encodePriceUpdateV2(opts: {
+  writeAuthority?: PublicKey;
+  verification: { full: true } | { partial: number };
+  message: PriceMessage;
+  postedSlot?: bigint;
+}): Buffer {
+  const buf = Buffer.alloc(PRICE_UPDATE_V2_LEN);
+  let o = 0;
+  accountDiscriminator("PriceUpdateV2").copy(buf, o); o += 8;
+  (opts.writeAuthority ?? PublicKey.default).toBuffer().copy(buf, o); o += 32;
+  if ("full" in opts.verification) {
+    buf.writeUInt8(1, o); o += 1;
+  } else {
+    buf.writeUInt8(0, o); o += 1;
+    buf.writeUInt8(opts.verification.partial, o); o += 1;
+  }
+  const m = opts.message;
+  Buffer.from(m.feedId).copy(buf, o); o += 32;
+  buf.writeBigInt64LE(m.price, o); o += 8;
+  buf.writeBigUInt64LE(m.conf, o); o += 8;
+  buf.writeInt32LE(m.exponent, o); o += 4;
+  buf.writeBigInt64LE(m.publishTime, o); o += 8;
+  buf.writeBigInt64LE(m.prevPublishTime ?? m.publishTime - 1n, o); o += 8;
+  buf.writeBigInt64LE(m.emaPrice ?? m.price, o); o += 8;
+  buf.writeBigUInt64LE(m.emaConf ?? m.conf, o); o += 8;
+  buf.writeBigUInt64LE(opts.postedSlot ?? 0n, o); o += 8;
+  return buf;
+}
+
+export { anchor };

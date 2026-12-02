@@ -1,0 +1,25 @@
+[package]
+name = "strikeboard"
+version = "0.1.0"
+description = "StrikeBoard: short-duration parimutuel YES/NO crypto price markets settled by Pyth (devnet demo)"
+edition = "2021"
+rust-version = "1.84"
+
+[lib]
+crate-type = ["cdylib", "lib"]
+name = "strikeboard"
+
+[features]
+default = []
+cpi = ["no-entrypoint"]
+no-entrypoint = []
+no-idl = []
+no-log-ix-name = []
+idl-build = ["anchor-lang/idl-build"]
+
+[dependencies]
+anchor-lang = { version = "0.31.1", features = ["init-if-needed"] }
+pyth-solana-receiver-sdk = "=1.0.1"
+
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_os, values("solana"))'] }

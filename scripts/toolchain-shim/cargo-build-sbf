@@ -1,0 +1,6 @@
+#!/bin/bash
+# Shim: run the real cargo-build-sbf without rustup (`+solana`) and without re-installing tools.
+SOLANA_BIN="${SOLANA_BIN:-/home/box/.local/share/solana/install/active_release/bin}"
+if [[ "$1" == "build-sbf" ]]; then shift; fi   # invoked as `cargo build-sbf ...`
+export RUSTC="${PLATFORM_TOOLS_DIR:-$HOME/.cache/solana/v1.48/platform-tools}/rust/bin/rustc"
+exec "$SOLANA_BIN/cargo-build-sbf" build-sbf --no-rustup-override --skip-tools-install "$@"

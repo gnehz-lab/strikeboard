@@ -1,0 +1,18 @@
+#!/bin/bash
+# Shim for boxes without rustup.
+#  - drops a leading `+toolchain` arg (anchor's IDL build passes `+nightly`)
+#  - SBF builds (invoked by cargo-build-sbf with --target sbpf-*) use the Solana platform-tools cargo/rustc
+#  - host builds (IDL generation, `cargo test`) use the system stable toolchain. The platform-tools
+#    rustc reports a `-dev` version, which proc-macro2 treats as nightly; that breaks anchor-syn 0.31.1's
+#    IDL seed parsing, so host builds must not use it.
+PT="${PLATFORM_TOOLS_DIR:-$HOME/.cache/solana/v1.48/platform-tools}"
+HOST_CARGO="${HOST_CARGO:-/usr/bin/cargo}"
+HOST_RUSTC="${HOST_RUSTC:-/usr/bin/rustc}"
+if [[ "$1" == +* ]]; then shift; fi
+for a in "$@"; do
+  if [[ "$a" == *sbpf* || "$a" == *sbf-solana* || "$a" == build-sbf ]]; then
+    exec "$PT/rust/bin/cargo" "$@"
+  fi
+done
+export RUSTC="$HOST_RUSTC"
+exec "$HOST_CARGO" "$@"
