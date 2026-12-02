@@ -19,7 +19,10 @@
     "local:validator": "./scripts/local-validator.sh start",
     "local:validator:stop": "./scripts/local-validator.sh stop",
     "local:e2e": "bash -c \"source target/local-accounts/env.sh && tsx scripts/e2e-devnet.ts\"",
-    "local:wormhole-check": "bash -c \"source target/local-accounts/env.sh && tsx scripts/local-wormhole-check.ts\""
+    "local:wormhole-check": "bash -c \"source target/local-accounts/env.sh && tsx scripts/local-wormhole-check.ts\"",
+    "keeper": "tsx scripts/keeper.ts",
+    "devnet:keeper": "tsx scripts/keeper.ts",
+    "local:keeper": "bash -c \"source target/local-accounts/env.sh && tsx scripts/keeper.ts\""
   },
   "dependencies": {
     "@coral-xyz/anchor": "0.31.1",

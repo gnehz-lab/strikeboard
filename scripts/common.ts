@@ -4,11 +4,13 @@
 // Env:
 //   RPC            default https://api.devnet.solana.com. Must be devnet (genesis-checked) or a localhost validator.
 //   WALLET         default keys/devnet-deployer.json (loaded in-process; never printed).
-//   PYTH_API_KEY   optional. Hermes price-update endpoints have required an API key (Bearer) since 2026-08;
-//                  without it the Hermes path is skipped and the on-chain sponsored feed fallback is used.
+//   PYTH_API_KEY   optional, default unset. Hermes price-update endpoints now require a (paid) API key, so by
+//                  default StrikeBoard never calls Hermes: prices + settlement come from Pyth's free on-chain
+//                  push-feed accounts. If set, Hermes is only used as a last resort (historical update).
 //   HERMES_URL     default https://hermes.pyth.network
 //   PRICE_MAX_AGE_SECS max age of the sponsored feed used for strikes (default 300).
-//   PRICE_ACCOUNT  optional override: a receiver-owned PriceUpdateV2 account to use as the fallback price source.
+//   PRICE_ACCOUNT  optional override: a receiver-owned PriceUpdateV2 account to use instead of the push feeds.
+export const DEFAULT_SETTLE_WINDOW_SECS = 180;
 import { AnchorProvider, BN, Program, Wallet } from "@coral-xyz/anchor";
 import {
   Commitment,
@@ -24,12 +26,16 @@ import {
 import * as fs from "fs";
 import * as path from "path";
 import {
+  DecodedPriceUpdateV2,
   FEEDS,
   PROGRAM_ID,
   PYTH_RECEIVER_ID,
   VOID_GRACE_SECS,
   configPda,
   decodePriceUpdateV2,
+  isAllowedReceiver,
+  pushFeedAccount,
+  pushFeedCandidates,
   formatPrice,
   getProgram,
   marketPda,
@@ -41,7 +47,6 @@ import type { Strikeboard } from "../target/types/strikeboard";
 export const DEVNET_GENESIS = "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG";
 export const MAINNET_GENESIS = "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d";
 export const DEFAULT_RPC = "https://api.devnet.solana.com";
-export const PUSH_ORACLE_ID = new PublicKey("pythWSnswVUd12oZpeFP8e9CVaEqJg25g1Vtc2biRsT");
 export const ROOT = path.join(__dirname, "..");
 
 export const RPC = process.env.RPC ?? DEFAULT_RPC;
@@ -121,30 +126,61 @@ export function describeMarket(pk: PublicKey, m: MarketAccount): string {
   const st = statusName(m.status);
   const iso = (t: BN) => new Date(t.toNumber() * 1000).toISOString().replace(".000", "");
   let s =
-    `#${m.id.toString()} ${pk.toBase58()} ${m.symbol} > ${formatPrice(BigInt(m.strikePrice.toString()), m.strikeExpo)}` +
+    `#${m.id.toString()} ${pk.toBase58()} ${m.symbol} > ${formatPrice(m.strikePrice, m.strikeExpo)}` +
     ` | close ${iso(m.closeTs)} expiry ${iso(m.expiryTs)} window ${m.settleWindowSecs}s` +
     ` | YES ${sol(m.yesPool)} NO ${sol(m.noPool)} | ${st}`;
   if (st !== "open")
-    s += ` outcome=${statusName(m.outcome)} settled=${formatPrice(BigInt(m.settledPrice.toString()), m.settledExpo)} @${m.settledPublishTime.toString()}`;
+    s += ` outcome=${statusName(m.outcome)} settled=${formatPrice(m.settledPrice, m.settledExpo)} @${m.settledPublishTime.toString()}`;
   return s;
 }
 
 // ------------------------------------------------------------------------------------------------
 // Pyth price sources
 // ------------------------------------------------------------------------------------------------
+//
+// Default (key-free): Pyth's sponsored PUSH-FEED accounts — PriceUpdateV2 accounts that Pyth keeps
+// updating on devnet for free. Two official push programs / receivers:
+//   compat  pyt2F414… -> accounts owned by rec2HHDD…  (SOL, BTC, ETH fresh, ~every <=45s)   [preferred]
+//   core    pythWSnsw… -> accounts owned by rec5EKMG… (only SOL fresh on devnet)            [fallback]
+// Optional: Hermes historical updates, only when PYTH_API_KEY is set (Hermes now requires a paid key).
 
-/** Pyth push-oracle "sponsored" price feed account (shard 0) for a feed id. */
+/** @deprecated kept for older callers: core push-feed account. Use pushFeedAccount(feed, which). */
 export function sponsoredFeedAccount(feedHex: string, shard = 0): PublicKey {
-  const s = Buffer.alloc(2);
-  s.writeUInt16LE(shard);
-  return PublicKey.findProgramAddressSync([s, Buffer.from(feedHex, "hex")], PUSH_ORACLE_ID)[0];
+  return pushFeedAccount(feedHex, "core", shard);
 }
 
-export async function readPriceAccount(connection: Connection, key: PublicKey) {
+export type PriceRead = DecodedPriceUpdateV2 & { account: PublicKey; owner: PublicKey; source: string };
+
+/** Read + decode a PriceUpdateV2 account; rejects anything not owned by an official Pyth receiver. */
+export async function readPriceAccount(connection: Connection, key: PublicKey): Promise<PriceRead | null> {
   const acc = await connection.getAccountInfo(key, "confirmed");
   if (!acc) return null;
-  if (!acc.owner.equals(PYTH_RECEIVER_ID)) throw new Error(`${key.toBase58()} not owned by Pyth receiver`);
-  return decodePriceUpdateV2(acc.data);
+  if (!isAllowedReceiver(acc.owner))
+    throw new Error(`${key.toBase58()} owned by ${acc.owner.toBase58()}, not an official Pyth receiver`);
+  return { ...decodePriceUpdateV2(acc.data), account: key, owner: acc.owner, source: key.toBase58() };
+}
+
+/** Price accounts to consider for a feed: PRICE_ACCOUNT override, else compat then core push feed. */
+export function priceAccountCandidates(feedHex: string, override?: PublicKey): { account: PublicKey; label: string }[] {
+  const o = override ?? (process.env.PRICE_ACCOUNT ? new PublicKey(process.env.PRICE_ACCOUNT) : undefined);
+  if (o) return [{ account: o, label: "PRICE_ACCOUNT" }];
+  return pushFeedCandidates(feedHex).map(({ which, account }) => ({ account, label: `push:${which}` }));
+}
+
+/** Read all candidate push accounts for a feed (missing / foreign-owned / wrong-feed ones are skipped). */
+export async function readPushFeeds(connection: Connection, feedHex: string, override?: PublicKey): Promise<PriceRead[]> {
+  const cands = priceAccountCandidates(feedHex, override);
+  const infos = await connection.getMultipleAccountsInfo(cands.map((c) => c.account), "confirmed");
+  const out: PriceRead[] = [];
+  infos.forEach((acc, i) => {
+    if (!acc || !isAllowedReceiver(acc.owner)) return;
+    try {
+      const d = decodePriceUpdateV2(acc.data);
+      if (d.message.feedId.toString("hex") !== feedHex) return;
+      out.push({ ...d, account: cands[i].account, owner: acc.owner, source: `${cands[i].label} ${cands[i].account.toBase58()}` });
+    } catch {}
+  });
+  return out;
 }
 
 export type HermesUpdate = {
@@ -167,7 +203,7 @@ async function hermesGet(pathAndQuery: string): Promise<HermesUpdate> {
   return { binary: j.binary.data, parsed: j.parsed };
 }
 
-/** First Hermes update at/after `ts` for one feed (GET /v2/updates/price/{ts}). */
+/** First Hermes update at/after `ts` for one feed (GET /v2/updates/price/{ts}). Requires PYTH_API_KEY. */
 export function hermesUpdateAt(ts: number, feedHex: string) {
   return hermesGet(`/v2/updates/price/${ts}?ids[]=${feedHex}&encoding=base64&parsed=true`);
 }
@@ -176,14 +212,21 @@ export function hermesLatest(feedHex: string) {
 }
 
 /**
- * Current price for strike selection: Hermes latest if an API key works, else the on-chain sponsored
- * feed account if it is fresh (< maxAgeSecs). Returns null if no usable source.
+ * Current price for strike selection: the freshest push-feed account (compat preferred, core fallback)
+ * younger than maxAgeSecs; Hermes latest only if PYTH_API_KEY is set and no push feed is fresh.
  */
 export async function currentPrice(
   connection: Connection,
   feedHex: string,
   maxAgeSecs = Number(process.env.PRICE_MAX_AGE_SECS ?? 300)
 ): Promise<{ price: bigint; expo: number; publishTime: number; source: string } | null> {
+  const now = await chainNow(connection);
+  const reads = (await readPushFeeds(connection, feedHex)).filter((d) => d.verification && "full" in d.verification);
+  reads.sort((a, b) => Number(b.message.publishTime - a.message.publishTime));
+  const best = reads[0];
+  if (best && now - Number(best.message.publishTime) <= maxAgeSecs)
+    return { price: best.message.price, expo: best.message.exponent, publishTime: Number(best.message.publishTime), source: best.source };
+  if (best) console.warn(`  freshest push feed ${best.source} is stale (${now - Number(best.message.publishTime)}s old)`);
   if (PYTH_API_KEY) {
     try {
       const u = await hermesLatest(feedHex);
@@ -193,44 +236,83 @@ export async function currentPrice(
       console.warn(`  hermes latest failed: ${e.message}`);
     }
   }
-  const acc = sponsoredFeedAccount(feedHex);
-  const d = await readPriceAccount(connection, acc);
-  if (!d) return null;
-  const age = (await chainNow(connection)) - Number(d.message.publishTime);
-  if (age > maxAgeSecs) {
-    console.warn(`  sponsored feed ${acc.toBase58()} is stale (${age}s old) — no key-free price for this feed`);
-    return null;
-  }
-  return {
-    price: d.message.price,
-    expo: d.message.exponent,
-    publishTime: Number(d.message.publishTime),
-    source: `sponsored ${acc.toBase58()}`,
-  };
+  return null;
 }
 
 // ------------------------------------------------------------------------------------------------
 // Resolve
 // ------------------------------------------------------------------------------------------------
 
-export type ResolveResult = { signatures: string[]; path: "hermes" | "account"; priceAccount?: string };
+export type ResolveResult = {
+  signatures: string[];
+  path: "push" | "hermes";
+  priceAccount?: string;
+  receiver?: string;
+  publishTime?: number;
+};
+
+/** Pick the in-window candidate (earliest publish_time, i.e. closest to expiry) among push-feed reads. */
+export function pickInWindow(reads: PriceRead[], expiry: number, windowEnd: number): PriceRead | undefined {
+  return reads
+    .filter((d) => "full" in d.verification)
+    .filter((d) => Number(d.message.publishTime) >= expiry && Number(d.message.publishTime) <= windowEnd)
+    .sort((a, b) => Number(a.message.publishTime - b.message.publishTime))[0];
+}
+
+export function resolveIx(ctx: Ctx, market: PublicKey, priceUpdate: PublicKey) {
+  return ctx.program.methods.resolve().accountsStrict({ market, priceUpdate, resolver: ctx.wallet.publicKey });
+}
+
+const isWindowErr = (e: any) =>
+  [e?.message, ...(e?.logs ?? []), ...(e?.transactionLogs ?? [])].join("\n").includes("PublishTimeOutsideWindow");
+
+/**
+ * One non-blocking push-feed resolve attempt. Returns the result, or null if no candidate account is
+ * currently inside [expiry, expiry + window]. Throws on other errors.
+ */
+export async function tryResolveFromPush(
+  ctx: Ctx,
+  market: PublicKey,
+  m: { feedId: number[]; expiryTs: BN; settleWindowSecs: number },
+  opts: { priceAccount?: PublicKey; reads?: PriceRead[] } = {}
+): Promise<ResolveResult | null> {
+  const expiry = m.expiryTs.toNumber();
+  const windowEnd = expiry + m.settleWindowSecs;
+  const reads = opts.reads ?? (await readPushFeeds(ctx.connection, feedHexOf(m.feedId), opts.priceAccount));
+  const pick = pickInWindow(reads, expiry, windowEnd);
+  if (!pick) return null;
+  try {
+    const sig = await resolveIx(ctx, market, pick.account).rpc();
+    return {
+      signatures: [sig],
+      path: "push",
+      priceAccount: pick.account.toBase58(),
+      receiver: pick.owner.toBase58(),
+      publishTime: Number(pick.message.publishTime),
+    };
+  } catch (e: any) {
+    // The account may have been overwritten by a newer (out-of-window) update between read and execution.
+    if (isWindowErr(e)) return null;
+    throw e;
+  }
+}
 
 /**
  * Permissionless resolve.
- *  1. Hermes path (needs a working PYTH_API_KEY): fetch the first update at/after expiry_ts, post it with
- *     the Pyth receiver (FULL Wormhole verification), call our `resolve` in the same tx batch, close accounts.
- *  2. Fallback: an existing receiver-owned PriceUpdateV2 account (PRICE_ACCOUNT override, else the
- *     sponsored push-oracle feed) whose current publish_time lies in [expiry, expiry + window].
- *     With `wait`, polls until the account publishes inside the window or the window passes.
+ *  Default (key-free): read the sponsored push-feed accounts (compat rec2…, then core rec5…, or PRICE_ACCOUNT)
+ *  and resolve with one whose publish_time is inside [expiry, expiry + settle_window]. With `wait`, poll every
+ *  3s until such an update appears or the window passes.
+ *  Optional: if PYTH_API_KEY is set (and the push path found nothing), post the Hermes update at expiry_ts via
+ *  the Pyth receiver with FULL verification and resolve in the same tx batch.
  */
 export async function resolveMarket(
   ctx: Ctx,
   market: PublicKey,
-  opts: { wait?: boolean; log?: (s: string) => void; priceAccount?: PublicKey; skipHermes?: boolean } = {}
+  opts: { wait?: boolean; log?: (s: string) => void; priceAccount?: PublicKey; pollMs?: number } = {}
 ): Promise<ResolveResult> {
   const log = opts.log ?? console.log;
-  const { connection, program, wallet } = ctx;
-  let m = await program.account.market.fetch(market);
+  const { connection, program } = ctx;
+  const m = await program.account.market.fetch(market);
   if (statusName(m.status) !== "open") throw new Error(`market already ${statusName(m.status)}`);
   const expiry = m.expiryTs.toNumber();
   const windowEnd = expiry + m.settleWindowSecs;
@@ -243,50 +325,53 @@ export async function resolveMarket(
     while ((now = await chainNow(connection)) < expiry) await sleep(Math.min(5000, (expiry - now) * 1000 + 500));
   }
 
-  // 1. Hermes + receiver
-  if (!opts.skipHermes) {
-    try {
-      const upd = await hermesUpdateAt(expiry, feedHex);
-      const pt = upd.parsed[0].price.publish_time;
-      log(`hermes update for ${expiry}: publish_time ${pt} price ${formatPrice(BigInt(upd.parsed[0].price.price), upd.parsed[0].price.expo)}`);
-      if (pt < expiry || pt > windowEnd) {
-        log(`!! Hermes update publish_time ${pt} is OUTSIDE the settlement window [${expiry}, ${windowEnd}] — cannot settle with it.`);
-      } else {
-        const sigs = await postAndResolve(ctx, market, feedHex, upd.binary);
-        return { signatures: sigs, path: "hermes" };
-      }
-    } catch (e: any) {
-      log(`hermes path unavailable: ${e.message}`);
-    }
-  }
-
-  // 2. Existing receiver-owned account
-  const acc = opts.priceAccount ?? (process.env.PRICE_ACCOUNT ? new PublicKey(process.env.PRICE_ACCOUNT) : sponsoredFeedAccount(feedHex));
+  let lastLog = 0;
   for (;;) {
-    const d = await readPriceAccount(connection, acc);
-    if (!d) throw new Error(`price account ${acc.toBase58()} not found`);
-    const pt = Number(d.message.publishTime);
-    if (d.message.feedId.toString("hex") !== feedHex) throw new Error(`price account ${acc.toBase58()} has a different feed`);
-    if (pt >= expiry && pt <= windowEnd) {
-      log(`using price account ${acc.toBase58()}: publish_time ${pt} price ${formatPrice(d.message.price, d.message.exponent)}`);
-      const sig = await program.methods
-        .resolve()
-        .accountsStrict({ market, priceUpdate: acc, resolver: wallet.publicKey })
-        .rpc();
-      return { signatures: [sig], path: "account", priceAccount: acc.toBase58() };
+    const reads = await readPushFeeds(connection, feedHex, opts.priceAccount);
+    if (!reads.length) log(`no readable Pyth push-feed account for feed ${feedHex}`);
+    const res = await tryResolveFromPush(ctx, market, m, { priceAccount: opts.priceAccount, reads });
+    if (res) {
+      log(`resolved from ${res.priceAccount} (receiver ${res.receiver}) publish_time ${res.publishTime}`);
+      return res;
     }
     now = await chainNow(connection);
-    if (pt > windowEnd || now > windowEnd + 5) {
+    const latest = Math.max(0, ...reads.map((d) => Number(d.message.publishTime)));
+    if (now > windowEnd + 5) {
+      if (PYTH_API_KEY) return resolveViaHermes(ctx, market, expiry, windowEnd, feedHex, log);
       throw new Error(
-        `price account ${acc.toBase58()} publish_time ${pt} is OUTSIDE the window [${expiry}, ${windowEnd}] ` +
-          `and the window has passed. Resolve needs a historical update (Hermes + PYTH_API_KEY) or, after ` +
-          `${windowEnd + VOID_GRACE_SECS}, anyone can void_market (refunds).`
+        `no Pyth push update inside the window [${expiry}, ${windowEnd}] is available any more ` +
+          `(push accounts only hold the LATEST update; latest publish_time ${latest}). ` +
+          `Options: anyone can void_market after ${windowEnd + VOID_GRACE_SECS} ` +
+          `(${new Date((windowEnd + VOID_GRACE_SECS) * 1000).toISOString()}) => full refunds ` +
+          `(tsx scripts/void.ts ${market.toBase58()}); or set PYTH_API_KEY to post the historical Hermes update.`
       );
     }
-    if (!opts.wait) throw new Error(`price account publish_time ${pt} not yet inside window [${expiry}, ${windowEnd}] (use --wait)`);
-    log(`price account publish_time ${pt} < expiry ${expiry}; polling...`);
-    await sleep(3000);
+    if (!opts.wait)
+      throw new Error(`no push update inside [${expiry}, ${windowEnd}] yet (latest publish_time ${latest}, now ${now}); use --wait`);
+    if (Date.now() - lastLog > 15000) {
+      log(`waiting for the next Pyth update inside [${expiry}, ${windowEnd}] (latest publish_time ${latest}, now ${now})...`);
+      lastLog = Date.now();
+    }
+    await sleep(opts.pollMs ?? 3000);
   }
+}
+
+/** Optional (paid key) path: historical Hermes update at expiry posted via the receiver with FULL verification. */
+async function resolveViaHermes(
+  ctx: Ctx,
+  market: PublicKey,
+  expiry: number,
+  windowEnd: number,
+  feedHex: string,
+  log: (s: string) => void
+): Promise<ResolveResult> {
+  const upd = await hermesUpdateAt(expiry, feedHex);
+  const pt = upd.parsed[0].price.publish_time;
+  log(`hermes update for ${expiry}: publish_time ${pt} price ${formatPrice(BigInt(upd.parsed[0].price.price), upd.parsed[0].price.expo)}`);
+  if (pt < expiry || pt > windowEnd)
+    throw new Error(`Hermes update publish_time ${pt} is OUTSIDE the settlement window [${expiry}, ${windowEnd}]`);
+  const sigs = await postAndResolve(ctx, market, feedHex, upd.binary);
+  return { signatures: sigs, path: "hermes", receiver: PYTH_RECEIVER_ID.toBase58(), publishTime: pt };
 }
 
 /** Post a Hermes accumulator update with FULL verification and call `resolve` in the same batch. */
@@ -436,4 +521,4 @@ export function main(fn: () => Promise<void>) {
   );
 }
 
-export { PROGRAM_ID, FEEDS, formatPrice, marketPda, positionPda, vaultPda, configPda };
+export { pushFeedAccount, PROGRAM_ID, FEEDS, formatPrice, marketPda, positionPda, vaultPda, configPda };

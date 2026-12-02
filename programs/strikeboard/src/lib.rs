@@ -23,6 +23,15 @@ pub const VOID_GRACE_SECS: i64 = 3600;
 pub const MAX_SYMBOL_LEN: usize = 16;
 pub const MAX_ABS_EXPO: i32 = 18;
 
+/// Official Pyth Solana Receiver programs whose `PriceUpdateV2` accounts `resolve` accepts.
+/// Nothing else is trusted: the owner check is what guarantees the account was written by Pyth's
+/// receiver after Wormhole verification (and `verification_level == Full` is still required).
+///  - `rec5EKMG…`: Pyth "Core" receiver (owner of push-oracle `pythWSnsw…` feeds and Hermes-posted updates).
+///  - `rec2HHDD…`: Pyth "Core Compatible" receiver (owner of push-oracle `pyt2F414…` feeds; same layout).
+pub const PYTH_RECEIVER_CORE: Pubkey = pubkey!("rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ");
+pub const PYTH_RECEIVER_COMPAT: Pubkey = pubkey!("rec2HHDDnjLfj4kE7VyEtFA1HPGQLK33259532cRyHp");
+pub const ALLOWED_PYTH_RECEIVERS: [Pubkey; 2] = [PYTH_RECEIVER_CORE, PYTH_RECEIVER_COMPAT];
+
 pub const CONFIG_SEED: &[u8] = b"config";
 pub const MARKET_SEED: &[u8] = b"market";
 pub const VAULT_SEED: &[u8] = b"vault";
@@ -98,6 +107,7 @@ pub mod strikeboard {
         market.settled_price = 0;
         market.settled_expo = 0;
         market.settled_publish_time = 0;
+        market.settled_receiver = Pubkey::default();
         market.created_ts = now;
         market.bump = ctx.bumps.market;
         market.vault_bump = ctx.bumps.vault;
@@ -198,16 +208,29 @@ pub mod strikeboard {
         Ok(())
     }
 
-    /// Permissionless settlement from a Pyth `PriceUpdateV2` account (posted by the Pyth receiver
-    /// program, e.g. from a historical Hermes update). Freshness is validated against the market's
-    /// settlement window — NOT against the current clock — so resolve can happen long after expiry.
+    /// Permissionless settlement from a Pyth `PriceUpdateV2` account owned by one of the official
+    /// receivers in `ALLOWED_PYTH_RECEIVERS` (a free sponsored push-feed account, or an update posted
+    /// from Hermes). Freshness is validated against the market's settlement window — NOT against the
+    /// current clock — so resolve can happen any time after expiry with an update whose
+    /// publish_time lies in [expiry_ts, expiry_ts + settle_window_secs].
     pub fn resolve(ctx: Context<Resolve>) -> Result<()> {
         let now = Clock::get()?.unix_timestamp;
         let market = &mut ctx.accounts.market;
         require!(market.status == MarketStatus::Open, StrikeError::MarketNotOpen);
         require!(now >= market.expiry_ts, StrikeError::NotExpired);
 
-        let update = &ctx.accounts.price_update;
+        // 1. Owner allowlist (replaces Account<PriceUpdateV2>'s single-owner check).
+        let info = &ctx.accounts.price_update;
+        let receiver = *info.owner;
+        require!(
+            ALLOWED_PYTH_RECEIVERS.contains(&receiver),
+            StrikeError::PriceAccountNotOwnedByReceiver
+        );
+        // 2. Discriminator + borsh layout (try_deserialize checks the 8-byte discriminator).
+        let update = {
+            let data = info.try_borrow_data()?;
+            PriceUpdateV2::try_deserialize(&mut &data[..])?
+        };
         require!(
             update.verification_level == VerificationLevel::Full,
             StrikeError::PriceNotFullyVerified
@@ -234,6 +257,7 @@ pub mod strikeboard {
         market.settled_price = msg.price;
         market.settled_expo = msg.exponent;
         market.settled_publish_time = msg.publish_time;
+        market.settled_receiver = receiver;
 
         let winning_pool = match outcome {
             Outcome::Yes => market.yes_pool,
@@ -259,6 +283,8 @@ pub mod strikeboard {
             publish_time: msg.publish_time,
             yes_pool: market.yes_pool,
             no_pool: market.no_pool,
+            price_account: info.key(),
+            receiver,
         });
         Ok(())
     }
@@ -429,8 +455,10 @@ pub struct Buy<'info> {
 pub struct Resolve<'info> {
     #[account(mut, seeds = [MARKET_SEED, market.id.to_le_bytes().as_ref()], bump = market.bump)]
     pub market: Account<'info, Market>,
-    /// Owner check (Pyth receiver program) + discriminator check are done by `Account<PriceUpdateV2>`.
-    pub price_update: Account<'info, PriceUpdateV2>,
+    /// CHECK: Pyth `PriceUpdateV2`. Validated in the handler: owner must be in
+    /// `ALLOWED_PYTH_RECEIVERS`, then `PriceUpdateV2::try_deserialize` (discriminator + layout),
+    /// Full verification, feed id and publish_time window.
+    pub price_update: UncheckedAccount<'info>,
     pub resolver: Signer<'info>,
 }
 
@@ -510,6 +538,8 @@ pub struct Market {
     pub settled_price: i64,
     pub settled_expo: i32,
     pub settled_publish_time: i64,
+    /// Receiver program that owned the price account used to resolve (default when unresolved).
+    pub settled_receiver: Pubkey,
     pub created_ts: i64,
     pub bump: u8,
     pub vault_bump: u8,
@@ -605,6 +635,10 @@ pub struct Resolved {
     pub publish_time: i64,
     pub yes_pool: u64,
     pub no_pool: u64,
+    /// The PriceUpdateV2 account used.
+    pub price_account: Pubkey,
+    /// Its owner (one of `ALLOWED_PYTH_RECEIVERS`).
+    pub receiver: Pubkey,
 }
 
 #[event]
@@ -669,4 +703,6 @@ pub enum StrikeError {
     PositionNotClosable,
     #[msg("Math overflow")]
     MathOverflow,
+    #[msg("Price account is not owned by an official Pyth receiver program")]
+    PriceAccountNotOwnedByReceiver,
 }

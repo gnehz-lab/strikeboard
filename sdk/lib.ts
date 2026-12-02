@@ -9,8 +9,38 @@ import type { Strikeboard } from "../target/types/strikeboard";
 
 export const IDL = idl as Strikeboard;
 export const PROGRAM_ID = new PublicKey(idl.address);
-/** Pyth Solana Receiver program (same id on devnet & mainnet). */
+/** Pyth Solana Receiver program, "Core" (same id on devnet & mainnet). */
 export const PYTH_RECEIVER_ID = new PublicKey("rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ");
+/** Pyth Solana Receiver program, "Core Compatible" (same PriceUpdateV2 layout). */
+export const PYTH_RECEIVER_COMPAT_ID = new PublicKey("rec2HHDDnjLfj4kE7VyEtFA1HPGQLK33259532cRyHp");
+/** The only owners `resolve` accepts (mirrors ALLOWED_PYTH_RECEIVERS in the program). */
+export const ALLOWED_PYTH_RECEIVERS = [PYTH_RECEIVER_ID, PYTH_RECEIVER_COMPAT_ID] as const;
+export const isAllowedReceiver = (owner: PublicKey) => ALLOWED_PYTH_RECEIVERS.some((r) => r.equals(owner));
+
+/**
+ * Pyth push-oracle programs. Their sponsored feed accounts (PDA [u16 LE shard, feed_id]) are
+ * PriceUpdateV2 accounts kept fresh by Pyth for free:
+ *  - core:   pythWSnsw… (accounts owned by rec5…) — on devnet only SOL/USD is fresh.
+ *  - compat: pyt2F414… (accounts owned by rec2…) — SOL/BTC/ETH fresh (~every 45s or better).
+ */
+export const PUSH_ORACLE_IDS = {
+  core: new PublicKey("pythWSnswVUd12oZpeFP8e9CVaEqJg25g1Vtc2biRsT"),
+  compat: new PublicKey("pyt2F414BA6dPttK6RddPZUdHfapoBN24GL5wbrPCou"),
+} as const;
+export type PushProgram = keyof typeof PUSH_ORACLE_IDS;
+
+/** Sponsored push-feed PriceUpdateV2 account for a feed id (hex) under the given push program. */
+export function pushFeedAccount(feedHex: string, which: PushProgram = "compat", shard = 0): PublicKey {
+  const s = Buffer.alloc(2);
+  s.writeUInt16LE(shard);
+  const h = feedHex.replace(/^0x/, "");
+  return PublicKey.findProgramAddressSync([s, Buffer.from(h, "hex")], PUSH_ORACLE_IDS[which])[0];
+}
+
+/** Push accounts to try for a feed, in order: compat first (fresh for SOL/BTC/ETH), then core. */
+export function pushFeedCandidates(feedHex: string): { which: PushProgram; account: PublicKey }[] {
+  return (["compat", "core"] as const).map((which) => ({ which, account: pushFeedAccount(feedHex, which) }));
+}
 /** Pyth price feed ids (hex, no 0x). */
 export const FEEDS = {
   "SOL/USD": "ef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d",
@@ -149,9 +179,21 @@ export function decodePriceUpdateV2(data: Buffer): DecodedPriceUpdateV2 {
   };
 }
 
+/**
+ * BN -> bigint via hex. We avoid BN#toString(10): under node 24 + mocha we observed the very first
+ * decimal toString() of a decoded i64 return "…NaN" digits (subsequent calls correct); hex is unaffected.
+ */
+export function toBigInt(v: bigint | BN | number | string): bigint {
+  if (typeof v === "bigint") return v;
+  if (typeof v === "number" || typeof v === "string") return BigInt(v);
+  const neg = v.isNeg();
+  const h = v.abs().toString(16);
+  return neg ? -BigInt("0x" + h) : BigInt("0x" + h);
+}
+
 /** Human-readable decimal for a Pyth (price, expo) pair. */
 export function formatPrice(price: bigint | BN | number, expo: number): string {
-  const p = BigInt(price.toString());
+  const p = toBigInt(price);
   if (expo >= 0) return (p * 10n ** BigInt(expo)).toString();
   const neg = p < 0n;
   const s = (neg ? -p : p).toString().padStart(-expo + 1, "0");

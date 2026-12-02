@@ -12,7 +12,8 @@ ACCTS=target/local-accounts
 PORT="${PORT:-8899}"
 
 # Cloned from devnet (all public):
-RECEIVER=rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ        # Pyth Solana Receiver (upgradeable)
+RECEIVER=rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ        # Pyth Solana Receiver "Core" (upgradeable)
+RECEIVER_COMPAT=rec2HHDDnjLfj4kE7VyEtFA1HPGQLK33259532cRyHp # Pyth Solana Receiver "Core Compatible" (upgradeable)
 WORMHOLE=HDwcJBJXjL9FpJ7UBsYBtaDjsBUhuLCUYoz3zr8SWWaQ        # Wormhole core bridge used by the receiver (upgradeable)
 RECEIVER_CONFIG=DaWUKXCyXsnzcvLUyeJRWou8KTn7XtadgTsdhJ6RHS7b # receiver Config PDA ["config"] (guardian program, fee, min sigs)
 GUARDIAN_SET_0=C7RmcKdjeFscYSyekkmCjvHcnBQd7qJDkeB9RmRtuB3L  # wormhole GuardianSet PDA ["GuardianSet", 0u32 BE]
@@ -25,14 +26,17 @@ start)
   if [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then echo "already running (pid $(cat $PIDFILE))"; exit 0; fi
   [ -f target/deploy/strikeboard.so ] || { echo "build first: ./scripts/build.sh build"; exit 1; }
   mkdir -p "$ACCTS"
-  PRICE_ACCOUNT=$(npx tsx scripts/make-local-price.ts "$ACCTS/local-price.json" "${PRICE_LEAD_SECS:-240}")
+  # Real compat push-feed bytes (SOL/BTC/ETH) at their real addresses, publish_time shifted to start + lead.
+  mapfile -t PUSH_ARGS < <(npx tsx scripts/make-local-price.ts "$ACCTS/push" "${PRICE_LEAD_SECS:-240}" "${PUSH_SYMBOLS:-SOL,BTC,ETH}")
+  ACCOUNT_ARGS=()
+  for l in "${PUSH_ARGS[@]}"; do read -r flag key file <<< "$l"; ACCOUNT_ARGS+=("$flag" "$key" "$file"); done
   nohup solana-test-validator --reset --quiet --ledger "$LEDGER" --rpc-port "$PORT" \
     --url https://api.devnet.solana.com \
     --bpf-program CRzXCg7zUqb7jNzhDMQmcvaTxiYgAxJDPSEKmveeUwKf target/deploy/strikeboard.so \
-    --clone-upgradeable-program "$RECEIVER" --clone-upgradeable-program "$WORMHOLE" \
+    --clone-upgradeable-program "$RECEIVER" --clone-upgradeable-program "$RECEIVER_COMPAT" --clone-upgradeable-program "$WORMHOLE" \
     --clone "$RECEIVER_CONFIG" --clone "$GUARDIAN_SET_0" --clone "$GUARDIAN_SET_1" \
     --clone "$TREASURY_0" --clone "$SOL_SPONSORED" \
-    --account "$PRICE_ACCOUNT" "$ACCTS/local-price.json" \
+    "${ACCOUNT_ARGS[@]}" \
     > "$ACCTS/validator.out" 2>&1 &
   echo $! > "$PIDFILE"
   for i in $(seq 1 90); do
@@ -41,9 +45,9 @@ start)
     sleep 1
   done
   sleep "${WARMUP_SECS:-10}"   # let the fresh validator produce a few blocks before clients connect
-  printf 'export RPC=http://127.0.0.1:%s\nexport PRICE_ACCOUNT=%s\n' "$PORT" "$PRICE_ACCOUNT" > "$ACCTS/env.sh"
+  printf 'export RPC=http://127.0.0.1:%s\n' "$PORT" > "$ACCTS/env.sh"
   echo "validator pid $(cat $PIDFILE) on http://127.0.0.1:$PORT"
-  echo "injected local PriceUpdateV2 (SOL/USD, publish_time = start + ${PRICE_LEAD_SECS:-240}s): $PRICE_ACCOUNT"
+  echo "injected compat push-feed accounts (publish_time = start + ${PRICE_LEAD_SECS:-240}s):"; printf '  %s\n' "${PUSH_ARGS[@]}"
   echo "source $ACCTS/env.sh"
   ;;
 stop)

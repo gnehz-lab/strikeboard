@@ -8,6 +8,7 @@ import {
   FEEDS,
   PRICE_UPDATE_V2_LEN,
   PROGRAM_ID,
+  PYTH_RECEIVER_COMPAT_ID,
   PYTH_RECEIVER_ID,
   VOID_GRACE_SECS,
   configPda,
@@ -68,6 +69,7 @@ describe("strikeboard", () => {
     publishTime: bigint;
     partial?: number;
     owner?: PublicKey;
+    corruptDiscriminator?: boolean;
   }): PublicKey {
     const key = Keypair.generate().publicKey;
     priceAccCounter++;
@@ -81,6 +83,7 @@ describe("strikeboard", () => {
         publishTime: opts.publishTime,
       },
     });
+    if (opts.corruptDiscriminator) data[0] ^= 0xff;
     svm.setAccount(key, {
       lamports: Number(svm.minimumBalanceForRentExemption(BigInt(PRICE_UPDATE_V2_LEN))),
       data,
@@ -302,9 +305,23 @@ describe("strikeboard", () => {
       await expectErr(resolve(m.market, pu), "PriceNotFullyVerified");
     });
 
-    it("rejects price accounts not owned by the Pyth receiver", async () => {
-      const pu = injectPrice({ price: 160_00000000n, publishTime: m.expiryTs + 5n, owner: Keypair.generate().publicKey });
-      await expectErr(resolve(m.market, pu), "AccountOwnedByWrongProgram");
+    it("rejects price accounts not owned by an official Pyth receiver (random program, system, our program)", async () => {
+      for (const owner of [Keypair.generate().publicKey, SystemProgram.programId, PROGRAM_ID]) {
+        const pu = injectPrice({ price: 160_00000000n, publishTime: m.expiryTs + 5n, owner });
+        await expectErr(resolve(m.market, pu), "PriceAccountNotOwnedByReceiver");
+      }
+    });
+
+    it("rejects receiver-owned accounts with a wrong discriminator", async () => {
+      for (const owner of [PYTH_RECEIVER_ID, PYTH_RECEIVER_COMPAT_ID]) {
+        const pu = injectPrice({ price: 160_00000000n, publishTime: m.expiryTs + 5n, owner, corruptDiscriminator: true });
+        await expectErr(resolve(m.market, pu), "AccountDiscriminatorMismatch");
+      }
+    });
+
+    it("rejects partially verified updates from the compat receiver too", async () => {
+      const pu = injectPrice({ price: 160_00000000n, publishTime: m.expiryTs + 5n, partial: 5, owner: PYTH_RECEIVER_COMPAT_ID });
+      await expectErr(resolve(m.market, pu), "PriceNotFullyVerified");
     });
 
     it("resolves YES with a valid price at the window edge", async () => {
@@ -317,6 +334,7 @@ describe("strikeboard", () => {
       expect(mk.settledPrice.toString()).to.eq("15000000001");
       expect(mk.settledExpo).to.eq(-8);
       expect(mk.settledPublishTime.toString()).to.eq((m.expiryTs + 120n).toString());
+      expect(mk.settledReceiver.toBase58()).to.eq(PYTH_RECEIVER_ID.toBase58());
     });
 
     it("rejects resolving twice", async () => {
@@ -375,6 +393,34 @@ describe("strikeboard", () => {
       // creator had no seed -> zero position -> nothing to claim
       await expectErr(claim(m.market, creator), "NothingToClaim");
       expect(bal(m.vault)).to.eq(svm.minimumBalanceForRentExemption(0n));
+    });
+  });
+
+  describe("Core Compatible receiver (rec2…)", () => {
+    it("resolves NO from a rec2-owned PriceUpdateV2 at the window start and records the receiver", async () => {
+      const m = await createMarket({ strike: 150_00000000n, seedYes: 0.01 * SOL, seedNo: 0.01 * SOL, window: 180 });
+      await buy(m.market, alice, "yes", 1 * SOL);
+      await buy(m.market, bob, "no", 1 * SOL);
+      setTime(m.expiryTs + 200n);
+      // wrong feed / out-of-window still rejected for rec2-owned accounts
+      await expectErr(
+        resolve(m.market, injectPrice({ feed: BTC_FEED, price: 1n, publishTime: m.expiryTs, owner: PYTH_RECEIVER_COMPAT_ID })),
+        "FeedIdMismatch"
+      );
+      await expectErr(
+        resolve(m.market, injectPrice({ price: 1n, publishTime: m.expiryTs + 181n, owner: PYTH_RECEIVER_COMPAT_ID })),
+        "PublishTimeOutsideWindow"
+      );
+      const pu = injectPrice({ price: 149_99999999n, publishTime: m.expiryTs, owner: PYTH_RECEIVER_COMPAT_ID });
+      await resolve(m.market, pu);
+      const mk = await program.account.market.fetch(m.market);
+      expect(mk.status).to.deep.eq({ resolved: {} });
+      expect(mk.outcome).to.deep.eq({ no: {} });
+      expect(mk.settledPublishTime.toString()).to.eq(m.expiryTs.toString());
+      expect(mk.settledReceiver.toBase58()).to.eq(PYTH_RECEIVER_COMPAT_ID.toBase58());
+      // bob: 1.01 NO pool, total 2.02 => bob gets floor(1 * 2.02 / 1.01) = 2 SOL
+      expect(await claimDelta(m.market, bob)).to.eq(BigInt(2 * SOL));
+      await expectErr(claim(m.market, alice), "NothingToClaim");
     });
   });
 

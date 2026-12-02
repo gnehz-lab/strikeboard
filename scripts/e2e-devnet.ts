@@ -1,23 +1,30 @@
 // End-to-end flow against devnet (default) or a local solana-test-validator (RPC=http://127.0.0.1:8899).
 // Devnet technical demo. Test tokens have no value. No real-money markets.
 //
-// create SOL/USD market (expiry ~now+90s) -> user A buys YES, user B buys NO -> wait for expiry ->
-// resolve (Hermes+receiver if PYTH_API_KEY works, else sponsored feed / PRICE_ACCOUNT) -> winner claims ->
-// double-claim fails -> loser claim fails -> close positions -> sweep throwaway users back to the funder.
+// create E2E_SYMBOL (default SOL/USD; BTC/USD, ETH/USD also work) market (expiry ~now+90s, 180s settle window)
+// -> user A buys YES, user B buys NO -> wait for expiry -> resolve from Pyth's FREE push-feed account
+// (compat rec2… preferred, core rec5… fallback; no Hermes) -> winner claims -> double-claim fails ->
+// loser claim fails -> close positions -> sweep throwaway users back to the funder.
+// Cost on devnet: ~0.01 SOL (market/vault/position rent + fees); users get 2 x 0.05 SOL, swept back.
 //
 // Users are throwaway keypairs kept only in memory, funded by transfer from the funder (WALLET), and swept back.
 // Local mode: the funder is an in-memory keypair airdropped by the LOCAL validator (never devnet airdrop).
 // Env: E2E_EXPIRY_SECS (90), E2E_USER_FUND_LAMPORTS (50_000_000), E2E_BET_LAMPORTS (20_000_000),
-//      PRICE_ACCOUNT (local: injected PriceUpdateV2 printed by scripts/local-validator.sh).
+//      E2E_SYMBOL (SOL/USD), E2E_RESOLVER (self | keeper: wait for a running scripts/keeper.ts to resolve), PRICE_ACCOUNT (optional override of the push-feed account).
+// Local validator: scripts/local-validator.sh injects a rec2-owned PriceUpdateV2 AT THE REAL compat push-feed
+// address with a future publish_time (a test validator's clock can't be rewound to match a cloned account), so
+// this script runs the exact same discovery/resolve code path as on devnet.
 import { LAMPORTS_PER_SOL, Keypair, PublicKey, SystemProgram, Transaction } from "@solana/web3.js";
 import * as fs from "fs";
 import * as path from "path";
 import {
   FEEDS, PROGRAM_ID, ROOT, RPC, addrLink, chainNow, claimIx, closePositionIx, connect, createMarket, currentPrice,
-  describeMarket, ensureConfig, formatPrice, isLocalRpc, main, readPriceAccount, resolveMarket, sol, statusName, txLink, buyIx, Ctx,
+  DEFAULT_SETTLE_WINDOW_SECS, describeMarket, ensureConfig, formatPrice, isLocalRpc, main, readPushFeeds, resolveMarket, sol, statusName, txLink, buyIx, Ctx,
 } from "./common";
 
-const FEED = FEEDS["SOL/USD"];
+const SYMBOL = (process.env.E2E_SYMBOL ?? "SOL/USD") as keyof typeof FEEDS;
+const FEED = FEEDS[SYMBOL];
+if (!FEED) throw new Error(`unknown E2E_SYMBOL ${SYMBOL}`);
 const EXPIRY_SECS = Number(process.env.E2E_EXPIRY_SECS ?? 90);
 const FUND = Number(process.env.E2E_USER_FUND_LAMPORTS ?? 50_000_000);
 const BET = Number(process.env.E2E_BET_LAMPORTS ?? 20_000_000);
@@ -70,25 +77,28 @@ main(async () => {
   const priceAccount = process.env.PRICE_ACCOUNT ? new PublicKey(process.env.PRICE_ACCOUNT) : undefined;
   const now = await chainNow(ctx.connection);
   let expiry = now + EXPIRY_SECS;
+  const reads = await readPushFeeds(ctx.connection, FEED, priceAccount);
+  for (const d of reads)
+    console.log(`push feed ${d.source} owner ${d.owner.toBase58()} price ${formatPrice(d.message.price, d.message.exponent)} publish_time ${d.message.publishTime} (age ${now - Number(d.message.publishTime)}s)`);
+  const future = reads.filter((d) => Number(d.message.publishTime) > now).sort((a, b) => Number(a.message.publishTime - b.message.publishTime))[0];
   let strike: { price: bigint; expo: number; source: string };
-  if (priceAccount) {
-    const d = await readPriceAccount(ctx.connection, priceAccount);
-    if (!d) throw new Error(`PRICE_ACCOUNT ${priceAccount.toBase58()} not found`);
-    const pt = Number(d.message.publishTime);
-    expiry = pt - 30; // the injected publish_time must fall inside [expiry, expiry + 120]
-    if (expiry < now + 30) throw new Error(`PRICE_ACCOUNT publish_time ${pt} too close (now ${now}); restart the local validator`);
-    strike = { price: d.message.price, expo: d.message.exponent, source: `PRICE_ACCOUNT ${priceAccount.toBase58()}` };
+  if (local && future) {
+    // Local validator with an injected future-dated update: put it inside [expiry, expiry + window].
+    const pt = Number(future.message.publishTime);
+    expiry = pt - 30;
+    if (expiry < now + 30) throw new Error(`injected publish_time ${pt} too close (now ${now}); restart the local validator`);
+    strike = { price: future.message.price, expo: future.message.exponent, source: future.source };
   } else {
     const p = await currentPrice(ctx.connection, FEED);
-    if (!p) throw new Error("no SOL/USD price source (Hermes key or fresh sponsored feed)");
+    if (!p) throw new Error(`no fresh ${SYMBOL} Pyth push feed`);
     strike = p;
   }
   const close = expiry - 20;
   console.log(`strike ${formatPrice(strike.price, strike.expo)} from ${strike.source}; close ${close} expiry ${expiry} (now ${now})`);
 
   const { market, id, sig: createSig } = await createMarket(ctx, {
-    feedHex: FEED, symbol: "SOL/USD", strikePrice: strike.price, strikeExpo: strike.expo,
-    closeTs: close, expiryTs: expiry, settleWindowSecs: 120, seedYes: 0, seedNo: 0,
+    feedHex: FEED, symbol: SYMBOL, strikePrice: strike.price, strikeExpo: strike.expo,
+    closeTs: close, expiryTs: expiry, settleWindowSecs: DEFAULT_SETTLE_WINDOW_SECS, seedYes: 0, seedNo: 0,
   });
   record(`create_market #${id} ${market.toBase58()}`, createSig);
 
@@ -108,8 +118,22 @@ main(async () => {
     console.log(describeMarket(market, await ctx.program.account.market.fetch(market)));
 
     // --- resolve -----------------------------------------------------------------------------------
-    const res = await resolveMarket(ctx, market, { wait: true, priceAccount, log: (s) => console.log(`  ${s}`) });
-    res.signatures.forEach((s, i) => record(`resolve via ${res.path} (${i + 1}/${res.signatures.length})`, s));
+    if (process.env.E2E_RESOLVER === "keeper") {
+      console.log("  waiting for the keeper to resolve...");
+      const deadline = expiry + DEFAULT_SETTLE_WINDOW_SECS + 30;
+      while (statusName((await ctx.program.account.market.fetch(market)).status) === "open") {
+        if ((await chainNow(ctx.connection)) > deadline) throw new Error("keeper did not resolve within the window");
+        await new Promise((r) => setTimeout(r, 2000));
+      }
+      const sigs = await ctx.connection.getSignaturesForAddress(market, { limit: 10 });
+      const resolver = sigs.find((x) => !x.err); // newest first: the resolve tx
+      record("resolved by keeper (see e2e-results/keeper.log)", resolver?.signature);
+    } else {
+      const res = await resolveMarket(ctx, market, { wait: true, priceAccount, log: (s) => console.log(`  ${s}`) });
+      res.signatures.forEach((s, i) =>
+        record(`resolve via ${res.path} (${i + 1}/${res.signatures.length})`, s, res.priceAccount ? `price account ${res.priceAccount} receiver ${res.receiver} publish_time ${res.publishTime} (expiry ${expiry})` : undefined)
+      );
+    }
     const m = await ctx.program.account.market.fetch(market);
     console.log(describeMarket(market, m));
     if (statusName(m.status) !== "resolved") throw new Error(`unexpected status ${statusName(m.status)}`);
@@ -148,6 +172,8 @@ main(async () => {
   const endBal = await ctx.connection.getBalance(ctx.wallet.publicKey);
   const out = {
     cluster: local ? "local" : "devnet",
+    symbol: SYMBOL,
+    resolver: process.env.E2E_RESOLVER ?? "self",
     rpc: RPC,
     program: PROGRAM_ID.toBase58(),
     market: market.toBase58(),

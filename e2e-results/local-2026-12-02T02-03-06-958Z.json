@@ -1,0 +1,80 @@
+{
+  "cluster": "local",
+  "symbol": "ETH/USD",
+  "resolver": "keeper",
+  "rpc": "http://127.0.0.1:8899",
+  "program": "CRzXCg7zUqb7jNzhDMQmcvaTxiYgAxJDPSEKmveeUwKf",
+  "market": "FZt3ckmCLnW61eET5x7qmH6RG5L6UdsHBdTuUThMR31g",
+  "marketId": 1,
+  "marketExplorer": "https://explorer.solana.com/address/FZt3ckmCLnW61eET5x7qmH6RG5L6UdsHBdTuUThMR31g?cluster=custom&customUrl=http%3A%2F%2F127.0.0.1%3A8899",
+  "funder": "AYcYDakTGLKKcKbwq9X8ifA4h4foh459gqBo1CX1khKw",
+  "startedAt": "2026-12-02T02:03:06.958Z",
+  "finishedAt": "2026-12-02T02:07:00.923Z",
+  "funderSpentLamports": 4854560,
+  "final": "#1 FZt3ckmCLnW61eET5x7qmH6RG5L6UdsHBdTuUThMR31g ETH/USD > 1660.88020487 | close 2026-12-02T02:06:37Z expiry 2026-12-02T02:06:57Z window 180s | YES 0.020000 SOL NO 0.020000 SOL | resolved outcome=no settled=1660.88020487 @1796177247",
+  "steps": [
+    {
+      "step": "local validator airdrop to in-memory funder",
+      "signature": "48vJrUngJ3vNAnRwdhwaTaVzkCKyDusAb1RNbzH23U7isQBYDAKG3SMdQnrWvNbE2zCjv1pTvH7MKGqt88DrgKaP",
+      "explorer": "https://explorer.solana.com/tx/48vJrUngJ3vNAnRwdhwaTaVzkCKyDusAb1RNbzH23U7isQBYDAKG3SMdQnrWvNbE2zCjv1pTvH7MKGqt88DrgKaP?cluster=custom&customUrl=http%3A%2F%2F127.0.0.1%3A8899"
+    },
+    {
+      "step": "create_market #1 FZt3ckmCLnW61eET5x7qmH6RG5L6UdsHBdTuUThMR31g",
+      "signature": "5D9y6XXwr5qfAoMHxmWpEbt1MkL4j2Z8DM9vHHM5GbZsAtt2SwDHNecfFYXcWasGXjZfpoAWvG1UbiwcWssQx6qn",
+      "explorer": "https://explorer.solana.com/tx/5D9y6XXwr5qfAoMHxmWpEbt1MkL4j2Z8DM9vHHM5GbZsAtt2SwDHNecfFYXcWasGXjZfpoAWvG1UbiwcWssQx6qn?cluster=custom&customUrl=http%3A%2F%2F127.0.0.1%3A8899"
+    },
+    {
+      "step": "fund users A 47EYovfH9DTBD5suye9ADVxD8xfmeXPwKMdxkk7YPSdw / B DFDdizzEAGQf7s6YagRLwRNfSx9P7fxDGHJDd6XpkrJh with 0.050000 SOL each",
+      "signature": "4i9p8zmki2jJp4Y9Ned6cUQ1cVJdPZqHDVYaVseedt4X84uojAFCf6nzoKqvHhsq9SHf8evFUueYzYGARRKZY4sn",
+      "explorer": "https://explorer.solana.com/tx/4i9p8zmki2jJp4Y9Ned6cUQ1cVJdPZqHDVYaVseedt4X84uojAFCf6nzoKqvHhsq9SHf8evFUueYzYGARRKZY4sn?cluster=custom&customUrl=http%3A%2F%2F127.0.0.1%3A8899"
+    },
+    {
+      "step": "A buys YES 0.020000 SOL",
+      "signature": "2ggEdzZACv4tJSy1b77Ackzmm4MAEFgAC2jdLamC22uJgXscY5DAYKG9R1ZgZKtH4jtjwWRbZPLj6yQumdbcXKQf",
+      "explorer": "https://explorer.solana.com/tx/2ggEdzZACv4tJSy1b77Ackzmm4MAEFgAC2jdLamC22uJgXscY5DAYKG9R1ZgZKtH4jtjwWRbZPLj6yQumdbcXKQf?cluster=custom&customUrl=http%3A%2F%2F127.0.0.1%3A8899"
+    },
+    {
+      "step": "B buys NO 0.020000 SOL",
+      "signature": "4xA1PSBHfCxdZBi1kKYpwPjt2UGMPKMQSmZUGcxtFBSck7F6mKbnrvSHvqqpUMK9uKr56AHe8DqpPbnn1pXdD2hp",
+      "explorer": "https://explorer.solana.com/tx/4xA1PSBHfCxdZBi1kKYpwPjt2UGMPKMQSmZUGcxtFBSck7F6mKbnrvSHvqqpUMK9uKr56AHe8DqpPbnn1pXdD2hp?cluster=custom&customUrl=http%3A%2F%2F127.0.0.1%3A8899"
+    },
+    {
+      "step": "resolved by keeper (see e2e-results/keeper.log)",
+      "signature": "4251fwNZw52kAoCFvPFLUnve2ShCWziSugCELDzpxFtdgsyod3CzkwBkX772FQ2WAyo73Lqgi9do7iGShK7TL5H7",
+      "explorer": "https://explorer.solana.com/tx/4251fwNZw52kAoCFvPFLUnve2ShCWziSugCELDzpxFtdgsyod3CzkwBkX772FQ2WAyo73Lqgi9do7iGShK7TL5H7?cluster=custom&customUrl=http%3A%2F%2F127.0.0.1%3A8899"
+    },
+    {
+      "step": "winner B (NO) claims 0.040000 SOL",
+      "signature": "3ShykKfuRwz9mNHd8SFtSUFTCRmedbSYgnHbQuhW1fe2JjQQUBn9GxDtCFocNsZNz9eQMh7aLDgWkfCgcSEk95Rw",
+      "explorer": "https://explorer.solana.com/tx/3ShykKfuRwz9mNHd8SFtSUFTCRmedbSYgnHbQuhW1fe2JjQQUBn9GxDtCFocNsZNz9eQMh7aLDgWkfCgcSEk95Rw?cluster=custom&customUrl=http%3A%2F%2F127.0.0.1%3A8899"
+    },
+    {
+      "step": "winner B (NO) double-claim",
+      "note": "failed as expected with AlreadyClaimed"
+    },
+    {
+      "step": "loser A (YES) claim",
+      "note": "failed as expected with NothingToClaim"
+    },
+    {
+      "step": "close_position B (NO) (rent back to user)",
+      "signature": "3zQxX2RF1ZUmUvvFYWnFpa1RYFo46tRKCh2Gjv2KGSMAKYeaokC7Z2SEowg3JgFc2TBNqE9ubrtisZqcKXQ2318s",
+      "explorer": "https://explorer.solana.com/tx/3zQxX2RF1ZUmUvvFYWnFpa1RYFo46tRKCh2Gjv2KGSMAKYeaokC7Z2SEowg3JgFc2TBNqE9ubrtisZqcKXQ2318s?cluster=custom&customUrl=http%3A%2F%2F127.0.0.1%3A8899"
+    },
+    {
+      "step": "close_position A (YES) (rent back to user)",
+      "signature": "4FhWtPeztui6wiz3wPbjgNiRwzovELPwBKQt3edhUfvgUTgQ1V7BwuGffC3Fn5jL1jMB4yTAph8fLLWNSY7wDq5a",
+      "explorer": "https://explorer.solana.com/tx/4FhWtPeztui6wiz3wPbjgNiRwzovELPwBKQt3edhUfvgUTgQ1V7BwuGffC3Fn5jL1jMB4yTAph8fLLWNSY7wDq5a?cluster=custom&customUrl=http%3A%2F%2F127.0.0.1%3A8899"
+    },
+    {
+      "step": "sweep 0.030000 SOL from 47EYovfH9DTBD5suye9ADVxD8xfmeXPwKMdxkk7YPSdw back to funder",
+      "signature": "5rz23LZNQDNkhN5JSTNCFkvJyu83VAjbvRyx5U6XL2gUk4ZZiwWomFC21V7NCwSAuw7g3jrHtfT4Ltw4QAQHhAnp",
+      "explorer": "https://explorer.solana.com/tx/5rz23LZNQDNkhN5JSTNCFkvJyu83VAjbvRyx5U6XL2gUk4ZZiwWomFC21V7NCwSAuw7g3jrHtfT4Ltw4QAQHhAnp?cluster=custom&customUrl=http%3A%2F%2F127.0.0.1%3A8899"
+    },
+    {
+      "step": "sweep 0.070000 SOL from DFDdizzEAGQf7s6YagRLwRNfSx9P7fxDGHJDd6XpkrJh back to funder",
+      "signature": "5YT2kDSdCyX8oLY4WitNkwMY25SaYPPdAWGTGwmfL1LqPscAvXRAvNMhG7TgcGAcEpaprzKLVXCpBuPdPqDR2JGV",
+      "explorer": "https://explorer.solana.com/tx/5YT2kDSdCyX8oLY4WitNkwMY25SaYPPdAWGTGwmfL1LqPscAvXRAvNMhG7TgcGAcEpaprzKLVXCpBuPdPqDR2JGV?cluster=custom&customUrl=http%3A%2F%2F127.0.0.1%3A8899"
+    }
+  ]
+}
