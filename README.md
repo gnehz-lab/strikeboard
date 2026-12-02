@@ -213,7 +213,16 @@ Rent figures are from `solana rent -u devnet` (devnet rent is currently lower th
 
 **Recommended: fund the deployer with ≥ 2.1 SOL** (≈ 1.0 SOL remains after deploy for init/seed/e2e/demo).
 
-Program id: `CRzXCg7zUqb7jNzhDMQmcvaTxiYgAxJDPSEKmveeUwKf` — explorer
-<https://explorer.solana.com/address/CRzXCg7zUqb7jNzhDMQmcvaTxiYgAxJDPSEKmveeUwKf?cluster=devnet> (not deployed yet).
-Program keypair: `target/deploy/strikeboard-keypair.json`, backed up at `keys/strikeboard-program-keypair.json`
-(both git-ignored).
+## Deployed on devnet
+
+- Program id: `CRzXCg7zUqb7jNzhDMQmcvaTxiYgAxJDPSEKmveeUwKf` — <https://explorer.solana.com/address/CRzXCg7zUqb7jNzhDMQmcvaTxiYgAxJDPSEKmveeUwKf?cluster=devnet>
+- Deploy tx: <https://explorer.solana.com/tx/5TirWenqQRUo9H6dRTqXAv8JWBh8VebTriM29MFo9pCEMi63L3BHtnL8KHnBaWUuBCMM8ZQL4YR2kWP5TXs3M5x7?cluster=devnet>
+- Config PDA: `EoZnpuAEi7iNCWUixYitU4yyBr4wMbfNU6wdRitQv9Fn` (init tx 3eufDm9R…)
+- Seeded markets (SOL/BTC/ETH, +5/+15 min): `Cb98b36G…`, `FZt3ckmC…`, `944DWMS4…`, `2a1Us1HZ…`, `3CC21cZS…`, `D8qLXav2…`
+- Devnet e2e (create → buy YES/NO → keeper settles from Pyth push feed → winner claims → double/loser claim fail): market
+  `3irzSVzAC8LnWR1GpDorAFQPRtpvpcEiztCiMCHa3RHE`, full signatures in `e2e-results/devnet-2026-12-02T02-27-41-396Z.json`
+  (settle tx <https://explorer.solana.com/tx/27E777cx5tij4LnAW6RgL3nrR6KYdDLskheKoMf9TAS4ekGAYs4nTuZ99gymaJ4xwzVNtCQZMWEy14y7dwPiNvoH?cluster=devnet>).
+- Frontend: `cd app && npm install && npm run dev` → http://localhost:5173 (devnet). Screenshots in `app/screenshots/devnet-*.png`.
+- Demo: keep `npm run devnet:keeper` running so expired markets get settled inside their 180 s window.
+
+Program keypair: `target/deploy/strikeboard-keypair.json`, backed up at `keys/strikeboard-program-keypair.json` (git-ignored).

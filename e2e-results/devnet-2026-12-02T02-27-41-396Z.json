@@ -1,0 +1,75 @@
+{
+  "cluster": "devnet",
+  "symbol": "SOL/USD",
+  "resolver": "keeper",
+  "rpc": "https://api.devnet.solana.com",
+  "program": "CRzXCg7zUqb7jNzhDMQmcvaTxiYgAxJDPSEKmveeUwKf",
+  "market": "3irzSVzAC8LnWR1GpDorAFQPRtpvpcEiztCiMCHa3RHE",
+  "marketId": 6,
+  "marketExplorer": "https://explorer.solana.com/address/3irzSVzAC8LnWR1GpDorAFQPRtpvpcEiztCiMCHa3RHE?cluster=devnet",
+  "funder": "BRRfvCXCXDguE8GDmwFLYpWRG3HGrmvhvYu7MJXzCuEP",
+  "startedAt": "2026-12-02T02:27:41.396Z",
+  "finishedAt": "2026-12-02T02:29:46.411Z",
+  "funderSpentLamports": 1851450,
+  "final": "#6 3irzSVzAC8LnWR1GpDorAFQPRtpvpcEiztCiMCHa3RHE SOL/USD > 72.27288068 | close 2026-12-02T02:28:51Z expiry 2026-12-02T02:29:11Z window 180s | YES 0.020000 SOL NO 0.020000 SOL | resolved outcome=no settled=72.21565193 @1796178558",
+  "steps": [
+    {
+      "step": "create_market #6 3irzSVzAC8LnWR1GpDorAFQPRtpvpcEiztCiMCHa3RHE",
+      "signature": "5RnWnUVAuNKDfWA7uPB2NKk58RJda4J9Ns48bnybGNTqom5XA6kc7zuiQnf2pxq8YxxyAuvrZa6F322GBkwCZT6J",
+      "explorer": "https://explorer.solana.com/tx/5RnWnUVAuNKDfWA7uPB2NKk58RJda4J9Ns48bnybGNTqom5XA6kc7zuiQnf2pxq8YxxyAuvrZa6F322GBkwCZT6J?cluster=devnet"
+    },
+    {
+      "step": "fund users A 8kFaHpZBsTvk8QxA62mPrpMkXgQpJMxhMwuHn5975HP3 / B 9TCiL7i3gJgt1p2JM78SDUxUZywABJLYsWd7qfxTMGrV with 0.050000 SOL each",
+      "signature": "mAXezoUYyrnAU98EVWhz3dDyhg8ZdUz1tZNKLhDzt5uN4kWandGrzwfSqGtp12mT2UjUwa1aPvRVcMXZz8fkxoa",
+      "explorer": "https://explorer.solana.com/tx/mAXezoUYyrnAU98EVWhz3dDyhg8ZdUz1tZNKLhDzt5uN4kWandGrzwfSqGtp12mT2UjUwa1aPvRVcMXZz8fkxoa?cluster=devnet"
+    },
+    {
+      "step": "A buys YES 0.020000 SOL",
+      "signature": "4PNgDCv4zZDJv5rbbFwdZbPnKhTTyspsv91BpgqaVCVavFVL3kvLrp51p8kE3ZcGQu5597KZ9D4Qt5SRSW7tX9a9",
+      "explorer": "https://explorer.solana.com/tx/4PNgDCv4zZDJv5rbbFwdZbPnKhTTyspsv91BpgqaVCVavFVL3kvLrp51p8kE3ZcGQu5597KZ9D4Qt5SRSW7tX9a9?cluster=devnet"
+    },
+    {
+      "step": "B buys NO 0.020000 SOL",
+      "signature": "p9XL6bvSqsBxqRp6fteMQv2khF566ZP7ddbKwYmTDZKzXwAYmErgwVHbB9aHoYXdr8MGgfxsUmThYC99FWouX69",
+      "explorer": "https://explorer.solana.com/tx/p9XL6bvSqsBxqRp6fteMQv2khF566ZP7ddbKwYmTDZKzXwAYmErgwVHbB9aHoYXdr8MGgfxsUmThYC99FWouX69?cluster=devnet"
+    },
+    {
+      "step": "resolved by keeper (see e2e-results/keeper.log)",
+      "signature": "27E777cx5tij4LnAW6RgL3nrR6KYdDLskheKoMf9TAS4ekGAYs4nTuZ99gymaJ4xwzVNtCQZMWEy14y7dwPiNvoH",
+      "explorer": "https://explorer.solana.com/tx/27E777cx5tij4LnAW6RgL3nrR6KYdDLskheKoMf9TAS4ekGAYs4nTuZ99gymaJ4xwzVNtCQZMWEy14y7dwPiNvoH?cluster=devnet"
+    },
+    {
+      "step": "winner B (NO) claims 0.040000 SOL",
+      "signature": "Yzmwq3s1VqwqXF5DC9eH75GQBi5GounRpzzQB7UJgqb9xhtqprKLN5Ls8rr3X9W2uNNRPeUA5mNnAGS1S2q9GkF",
+      "explorer": "https://explorer.solana.com/tx/Yzmwq3s1VqwqXF5DC9eH75GQBi5GounRpzzQB7UJgqb9xhtqprKLN5Ls8rr3X9W2uNNRPeUA5mNnAGS1S2q9GkF?cluster=devnet"
+    },
+    {
+      "step": "winner B (NO) double-claim",
+      "note": "failed as expected with AlreadyClaimed"
+    },
+    {
+      "step": "loser A (YES) claim",
+      "note": "failed as expected with NothingToClaim"
+    },
+    {
+      "step": "close_position B (NO) (rent back to user)",
+      "signature": "4cAPznhNvPstZPKN3wrp9iHxfzDKiydeyun8swobBxwvv8fXtJSCMyPoMbLdgQ4D5RG2yM2dL3D883BA3p2hdPLW",
+      "explorer": "https://explorer.solana.com/tx/4cAPznhNvPstZPKN3wrp9iHxfzDKiydeyun8swobBxwvv8fXtJSCMyPoMbLdgQ4D5RG2yM2dL3D883BA3p2hdPLW?cluster=devnet"
+    },
+    {
+      "step": "close_position A (YES) (rent back to user)",
+      "signature": "3WANTWqq43GbMqpE1gynCuNAdB4P5AZxaRYoZmyvNbvC5NjdqEXhXjW21ReYDSYn6pmefYx5DQZpUe8MzPFKsqoq",
+      "explorer": "https://explorer.solana.com/tx/3WANTWqq43GbMqpE1gynCuNAdB4P5AZxaRYoZmyvNbvC5NjdqEXhXjW21ReYDSYn6pmefYx5DQZpUe8MzPFKsqoq?cluster=devnet"
+    },
+    {
+      "step": "sweep 0.030000 SOL from 8kFaHpZBsTvk8QxA62mPrpMkXgQpJMxhMwuHn5975HP3 back to funder",
+      "signature": "FkaAoaALwuGhLYVTcsG9Qe9rEV6uNHa3ivYDy2BGptF25ZxBupjTMVhPNr3nGe3BabEoMTLR1gJ1FFr6N5LqkzT",
+      "explorer": "https://explorer.solana.com/tx/FkaAoaALwuGhLYVTcsG9Qe9rEV6uNHa3ivYDy2BGptF25ZxBupjTMVhPNr3nGe3BabEoMTLR1gJ1FFr6N5LqkzT?cluster=devnet"
+    },
+    {
+      "step": "sweep 0.070000 SOL from 9TCiL7i3gJgt1p2JM78SDUxUZywABJLYsWd7qfxTMGrV back to funder",
+      "signature": "5xZo5yb1SpqZi5LwBVBFgKwfbysDDXbvRiKhPBirWsKsnukH4GR4XWcZdysTFRrFGGRcN7nRPRDLsgX9to38Lo57",
+      "explorer": "https://explorer.solana.com/tx/5xZo5yb1SpqZi5LwBVBFgKwfbysDDXbvRiKhPBirWsKsnukH4GR4XWcZdysTFRrFGGRcN7nRPRDLsgX9to38Lo57?cluster=devnet"
+    }
+  ]
+}
