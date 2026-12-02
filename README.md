@@ -69,14 +69,22 @@ Feed ids (hex): SOL/USD `ef0d8b6f…b56d`, BTC/USD `e62df6c8…5b43`, ETH/USD `f
 programs/strikeboard/src/lib.rs   program
 programs/strikeboard/src/math.rs  payout + price comparison (cargo unit tests)
 tests/strikeboard.ts              LiteSVM integration tests (clock travel + injected PriceUpdateV2 accounts)
-sdk/lib.ts                        TS helpers: PDAs, program/IDL loader, feed ids, strike encoding, PriceUpdateV2 encoder
+tests/real-pyth.ts                LiteSVM tests against REAL devnet PriceUpdateV2 bytes (fixture)
+tests/fixtures/                   sol_usd_price_update.json — real devnet SOL/USD sponsored feed account (public data)
+sdk/lib.ts                        TS helpers: PDAs, program/IDL loader, feed ids, strike encoding,
+                                  PriceUpdateV2 encoder/decoder (byte-identical to real accounts), formatPrice
+scripts/common.ts                 shared script lib: devnet guard, wallet loading, Hermes/receiver resolve, ix wrappers
+scripts/*.ts                      devnet/local CLI scripts (see "Devnet")
+scripts/deploy-devnet.sh          build + balance check + `solana program deploy` (devnet only)
+scripts/local-validator.sh        local solana-test-validator with Pyth receiver + Wormhole cloned from devnet
 scripts/build.sh                  anchor wrapper for boxes without rustup (see below)
 scripts/toolchain-shim/           cargo / cargo-build-sbf / rustup shims used by build.sh
+e2e-results/                      JSON logs (signatures + explorer links) of e2e runs
 ```
 
 ## Build & test
 
-Requirements: anchor-cli 0.31.1, solana-cli 2.2.x (platform-tools v1.48), Rust stable ≥ 1.84, Node ≥ 20.
+Requirements: anchor-cli 0.31.1, solana-cli 2.2.x (platform-tools v1.48), Rust stable ≥ 1.84, Node ≥ 20 (24 used).
 
 ```bash
 npm install
@@ -85,12 +93,20 @@ anchor build && anchor test
 # This box (NO rustup): the wrapper puts shims on PATH and forwards args to anchor
 ./scripts/build.sh build
 ./scripts/build.sh test          # builds, starts solana-test-validator, runs the mocha suite
-npm test                         # mocha suite only (LiteSVM; needs target/deploy/strikeboard.so + target/idl)
+npm test                         # mocha suite only (LiteSVM; needs target/deploy/strikeboard.so + target/idl) — 24 tests
 cargo test -p strikeboard        # Rust unit tests for the math
+npm run typecheck                # tsc over scripts/, sdk/, tests/
 ```
 
 The TS tests run entirely in-process on **LiteSVM** (they do not use the local validator that `anchor test` starts):
-they set the clock to time-travel and inject fake `PriceUpdateV2` accounts owned by the receiver program id.
+they set the clock to time-travel and inject `PriceUpdateV2` accounts owned by the receiver program id.
+
+**Real Pyth bytes.** `tests/real-pyth.ts` loads `tests/fixtures/sol_usd_price_update.json` — the exact 134 bytes of
+the devnet SOL/USD sponsored feed `7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE` (owner `rec5EKMG…`, Full
+verification) — at its real address, creates a market whose window contains its `publish_time`, resolves, and asserts
+`settled_price/expo/publish_time` equal the decoded bytes and the payout is exact. It also checks that
+`sdk/lib.ts::encodePriceUpdateV2(decodePriceUpdateV2(bytes)) == bytes` (a Full account is 133 bytes of data + 1 zero
+pad byte, because the account is sized for the Partial variant). Refresh the fixture with `npm run fixture:fetch`.
 
 Build notes / pins (see `Cargo.lock`):
 - `Cargo.lock` is pinned so all crates build with platform-tools rustc 1.84 (no `edition2024` crates): anchor-* =
@@ -103,15 +119,90 @@ Build notes / pins (see `Cargo.lock`):
   (IDL generation) use the system stable cargo/rustc because the platform-tools rustc (`1.84.1-dev`) is detected as
   nightly by proc-macro2.
 
-## Devnet deploy (placeholder — not done yet)
+## Pyth price sources (important, 2026-12)
+
+- **Hermes now requires an API key.** Since 2026-08 `hermes.pyth.network` (and hermes-beta / benchmarks) return
+  `401 unauthorized` for every price-update endpoint (`/v2/updates/price/...`); only metadata such as
+  `/v2/price_feeds` and `/v2/updates/publisher_stake_caps/latest` stay public. Set `PYTH_API_KEY=<key>` (sent as
+  `Authorization: Bearer`) to enable the Hermes path; `HERMES_URL` overrides the host.
+- **Key-free fallback = sponsored feeds.** Pyth keeps push-oracle "sponsored" `PriceUpdateV2` accounts on devnet
+  (PDA of `pythWSnswVUd12oZpeFP8e9CVaEqJg25g1Vtc2biRsT`, seeds `[u16 LE shard 0, feed_id]`), Full-verified, owned by
+  the receiver. **SOL/USD** (`7UVimffx…`) updates every few seconds, so resolving right after expiry always finds a
+  `publish_time` inside `[expiry, expiry + window]` (`resolve.ts --wait` polls until it does).
+  **BTC/USD (`4cSM2e6r…`) and ETH/USD (`42amVS4K…`) sponsored accounts were days stale** when checked, so without a
+  Hermes key BTC/ETH markets cannot be created (no strike price) nor resolved; `seed.ts` skips them automatically.
+- A sponsored account only holds the *latest* price: if nobody resolves during the window, settlement needs a
+  historical Hermes update (key) — otherwise anyone can `void_market` after `expiry + window + 1h` (full refunds).
+
+## Devnet
+
+All scripts: `RPC` (default `https://api.devnet.solana.com`), `WALLET` (default `keys/devnet-deployer.json`, loaded
+in-process with `Keypair.fromSecretKey`, never printed). Every script checks the genesis hash and **refuses to run
+unless it is devnet** (`EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG`) or a localhost test validator; mainnet is
+always refused. Markets can be passed as pubkey or numeric id.
 
 ```bash
-export PATH="$HOME/.local/share/solana/install/active_release/bin:$PATH"
-./scripts/build.sh build
-solana program deploy target/deploy/strikeboard.so \
-  --program-id target/deploy/strikeboard-keypair.json \
-  -u devnet -k keys/devnet-deployer.json
-# then once: initialize_config (admin = caller)
+npm run devnet:deploy                # build, show balance + SOL needed, deploy with keys/strikeboard-program-keypair.json
+SKIP_BUILD=1 npm run devnet:deploy   # reuse target/deploy/strikeboard.so
+npm run devnet:init                  # initialize_config if missing (caller = admin)
+npm run devnet:seed                  # SOL/USD (+BTC/ETH if priced) markets, +5/+15 min, strike = price rounded, 0.01 SOL/side
+npm run devnet:list                  # markets with pools / status / phase
+npm run devnet:resolve -- <market> [--wait]   # permissionless; Hermes+receiver, else sponsored feed
+npm run devnet:claim -- <market> [--close]    # claim winnings/refund for WALLET, optionally close position
+npm run devnet:void -- <market>               # after expiry + window + 1h grace
+npm run devnet:e2e                   # full flow with throwaway users (see below)
 ```
 
-Program id: `CRzXCg7zUqb7jNzhDMQmcvaTxiYgAxJDPSEKmveeUwKf` (keypair in `target/deploy/`, git-ignored — back it up).
+**resolve.ts** — (1) `GET {HERMES_URL}/v2/updates/price/{expiry_ts}?ids[]=<feed>` (first update at/after expiry). If
+its `publish_time` is outside `[expiry, expiry + window]` it says so explicitly; otherwise it is posted with
+`@pythnetwork/pyth-solana-receiver`: `newTransactionBuilder({closeUpdateAccounts: true})` →
+`addPostPriceUpdates` (**Full** verification: encoded VAA + all guardian signatures, never the partially-verified
+variant) → `addPriceConsumerInstructions` (our `resolve`) → close the temporary accounts. (2) Fallback: an existing
+receiver-owned account (`PRICE_ACCOUNT` env or the sponsored feed) whose current `publish_time` is in the window.
+
+**e2e-devnet.ts** — creates a SOL/USD market (expiry ≈ now+90 s, close 20 s earlier, strike = current price), funds
+two throwaway in-memory keypairs (0.05 SOL each, by transfer from the deployer), A buys YES 0.02, B buys NO 0.02, waits,
+resolves, the winner claims (asserts payout = 0.04 SOL), double-claim → `AlreadyClaimed`, loser claim →
+`NothingToClaim`, closes both positions, and sweeps all user lamports back (also on failure). Every signature +
+explorer link is printed and written to `e2e-results/<cluster>-<timestamp>.json`. Tie (price == strike) ⇒ NO.
+
+### Local validator (proves the flow before devnet SOL arrives)
+
+```bash
+./scripts/build.sh build
+npm run local:validator          # solana-test-validator, ledger in test-ledger/ (gitignored), clones from devnet:
+                                 #   rec5EKMG… receiver + HDwcJBJX… wormhole (upgradeable programs), receiver config
+                                 #   DaWUKXCy…, GuardianSet 0 C7RmcKdj… and 1 8d9szTd1…, treasury[0] 8hQfT7SV…,
+                                 #   SOL sponsored feed 7UVimffx…; loads strikeboard.so at its program id; injects a
+                                 #   PriceUpdateV2 built from the real fixture with publish_time = start + 240 s.
+npm run local:e2e                # full e2e (funder = in-memory key airdropped by the LOCAL validator)
+npm run local:wormhole-check     # posts a live guardian-signed VAA through the cloned Wormhole (FULL verification)
+npm run local:validator:stop
+```
+
+Locally the price comes from the injected account (a test validator's clock cannot be rewound to a cloned account's
+`publish_time`). The Wormhole/receiver posting path is checked with `local-wormhole-check.ts`: without a key it posts
+the public `publisher_stake_caps` update's VAA (same accumulator/VAA format, real guardian set 1 signatures) through
+`init_encoded_vaa → write_encoded_vaa → verify_encoded_vaa_v1` and asserts the encoded VAA is `Verified`; with
+`PYTH_API_KEY` it posts a real SOL/USD price update with Full verification.
+
+### Devnet SOL budget
+
+Rent figures are from `solana rent -u devnet` (devnet rent is currently lower than the classic 0.00089 SOL minimum).
+
+| Item | SOL |
+|---|---|
+| Program deploy (357,880-byte .so) — **peak** (buffer + ProgramData both funded during deploy) | ~1.86 |
+| …of which stays locked as ProgramData rent (rest refunded when the buffer closes) | ~0.92 |
+| `initialize_config` (Config rent) | ~0.0005 |
+| Seed: per market (market 0.0008 + vault 0.0003 + creator position 0.0006 rent + 0.02 seed; seed is claimable) | ~0.022 |
+| Seed run (2 SOL/USD markets without key; up to 5 with a Hermes key) | 0.045–0.11 |
+| e2e run: needs ≥ 0.11 in the wallet; net cost measured on the local validator **0.0059** (classic rent; devnet ≈ 0.002) | ≤ 0.006 |
+| Hermes path per resolve: temporary encoded VAA + price update rent (refunded on close) + fees | ~0.01 temp |
+
+**Recommended: fund the deployer with ≥ 2.1 SOL** (≈ 1.0 SOL remains after deploy for init/seed/e2e/demo).
+
+Program id: `CRzXCg7zUqb7jNzhDMQmcvaTxiYgAxJDPSEKmveeUwKf` — explorer
+<https://explorer.solana.com/address/CRzXCg7zUqb7jNzhDMQmcvaTxiYgAxJDPSEKmveeUwKf?cluster=devnet> (not deployed yet).
+Program keypair: `target/deploy/strikeboard-keypair.json`, backed up at `keys/strikeboard-program-keypair.json`
+(both git-ignored).

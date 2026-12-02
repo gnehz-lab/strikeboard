@@ -5,21 +5,43 @@
   "scripts": {
     "build": "./scripts/build.sh build",
     "test": "ts-mocha -p ./tsconfig.json -t 1000000 'tests/**/*.ts'",
-    "test:rust": "cargo test -p strikeboard"
+    "test:rust": "cargo test -p strikeboard",
+    "typecheck": "tsc --noEmit -p tsconfig.scripts.json",
+    "fixture:fetch": "tsx scripts/fetch-fixture.ts",
+    "devnet:deploy": "./scripts/deploy-devnet.sh",
+    "devnet:init": "tsx scripts/init-config.ts",
+    "devnet:seed": "tsx scripts/seed.ts",
+    "devnet:list": "tsx scripts/list.ts",
+    "devnet:resolve": "tsx scripts/resolve.ts",
+    "devnet:claim": "tsx scripts/claim.ts",
+    "devnet:void": "tsx scripts/void.ts",
+    "devnet:e2e": "tsx scripts/e2e-devnet.ts",
+    "local:validator": "./scripts/local-validator.sh start",
+    "local:validator:stop": "./scripts/local-validator.sh stop",
+    "local:e2e": "bash -c \"source target/local-accounts/env.sh && tsx scripts/e2e-devnet.ts\"",
+    "local:wormhole-check": "bash -c \"source target/local-accounts/env.sh && tsx scripts/local-wormhole-check.ts\""
   },
   "dependencies": {
     "@coral-xyz/anchor": "0.31.1",
+    "@pythnetwork/pyth-solana-receiver": "^0.17.0",
     "@solana/web3.js": "^1.98.4"
   },
   "devDependencies": {
     "@types/bn.js": "^5.1.0",
     "@types/chai": "^4.3.0",
     "@types/mocha": "^9.0.0",
+    "@types/node": "^26.6.11",
     "anchor-litesvm": "^0.2.1",
     "chai": "^4.3.4",
     "litesvm": "^0.3.3",
     "mocha": "^9.0.3",
     "ts-mocha": "^10.0.0",
+    "tsx": "^4.23.15",
     "typescript": "^5.7.3"
+  },
+  "overrides": {
+    "jito-ts": {
+      "@solana/web3.js": "1.99.0"
+    }
   }
 }

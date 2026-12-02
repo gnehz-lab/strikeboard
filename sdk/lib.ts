@@ -79,7 +79,9 @@ export interface PriceMessage {
  * Borsh-encode a `PriceUpdateV2` account (pyth-solana-receiver-sdk 1.0.1 layout):
  * disc(8) | write_authority(32) | verification_level (Partial{u8}=0+u8 | Full=1) |
  * feed_id(32) price(i64) conf(u64) exponent(i32) publish_time(i64) prev_publish_time(i64)
- * ema_price(i64) ema_conf(u64) | posted_slot(u64). Account is always allocated at 134 bytes.
+ * ema_price(i64) ema_conf(u64) | posted_slot(u64). Account is always allocated at 134 bytes
+ * (sized for the larger Partial variant), so a Full account has one trailing zero byte.
+ * Verified byte-identical against a real devnet account (tests/fixtures/sol_usd_price_update.json).
  * Used by tests to inject fake price accounts; real ones are posted by the Pyth receiver.
  */
 export function encodePriceUpdateV2(opts: {
@@ -109,6 +111,51 @@ export function encodePriceUpdateV2(opts: {
   buf.writeBigUInt64LE(m.emaConf ?? m.conf, o); o += 8;
   buf.writeBigUInt64LE(opts.postedSlot ?? 0n, o); o += 8;
   return buf;
+}
+
+export interface DecodedPriceUpdateV2 {
+  writeAuthority: PublicKey;
+  verification: { full: true } | { partial: number };
+  message: Required<PriceMessage> & { feedId: Buffer };
+  postedSlot: bigint;
+}
+
+/** Decode a `PriceUpdateV2` account (inverse of `encodePriceUpdateV2`). Throws on bad discriminator / length. */
+export function decodePriceUpdateV2(data: Buffer): DecodedPriceUpdateV2 {
+  if (data.length < PRICE_UPDATE_V2_LEN - 1) throw new Error(`PriceUpdateV2 too short: ${data.length}`);
+  if (!data.subarray(0, 8).equals(accountDiscriminator("PriceUpdateV2")))
+    throw new Error("not a PriceUpdateV2 account (discriminator mismatch)");
+  let o = 8;
+  const writeAuthority = new PublicKey(data.subarray(o, o + 32)); o += 32;
+  const tag = data.readUInt8(o); o += 1;
+  let verification: DecodedPriceUpdateV2["verification"];
+  if (tag === 1) verification = { full: true };
+  else if (tag === 0) { verification = { partial: data.readUInt8(o) }; o += 1; }
+  else throw new Error(`bad verification_level tag ${tag}`);
+  const feedId = Buffer.from(data.subarray(o, o + 32)); o += 32;
+  const price = data.readBigInt64LE(o); o += 8;
+  const conf = data.readBigUInt64LE(o); o += 8;
+  const exponent = data.readInt32LE(o); o += 4;
+  const publishTime = data.readBigInt64LE(o); o += 8;
+  const prevPublishTime = data.readBigInt64LE(o); o += 8;
+  const emaPrice = data.readBigInt64LE(o); o += 8;
+  const emaConf = data.readBigUInt64LE(o); o += 8;
+  const postedSlot = data.readBigUInt64LE(o);
+  return {
+    writeAuthority,
+    verification,
+    message: { feedId, price, conf, exponent, publishTime, prevPublishTime, emaPrice, emaConf },
+    postedSlot,
+  };
+}
+
+/** Human-readable decimal for a Pyth (price, expo) pair. */
+export function formatPrice(price: bigint | BN | number, expo: number): string {
+  const p = BigInt(price.toString());
+  if (expo >= 0) return (p * 10n ** BigInt(expo)).toString();
+  const neg = p < 0n;
+  const s = (neg ? -p : p).toString().padStart(-expo + 1, "0");
+  return (neg ? "-" : "") + s.slice(0, s.length + expo) + "." + s.slice(s.length + expo);
 }
 
 export { anchor };
