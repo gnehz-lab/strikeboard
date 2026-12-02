@@ -5,6 +5,7 @@ import { PhantomWalletAdapter } from "@solana/wallet-adapter-phantom";
 import { SolflareWalletAdapter } from "@solana/wallet-adapter-solflare";
 import "@solana/wallet-adapter-react-ui/styles.css";
 import { RPC_URL, CLUSTER_LABEL } from "./lib/chain";
+import { DEMO_MODE, DemoWalletAdapter } from "./lib/demoWallet";
 import { AppProvider, useApp } from "./lib/hooks";
 import Markets from "./pages/Markets";
 import Detail from "./pages/Detail";
@@ -41,6 +42,7 @@ function Shell() {
             <a href="#/create" className={page === "create" ? "on" : ""}>Create</a>
           </nav>
           <span className="cluster">{CLUSTER_LABEL}</span>
+          {DEMO_MODE && <span className="demo-badge">DEMO MODE · test wallet · no real funds</span>}
           <WalletMultiButton />
         </div>
       </header>
@@ -55,7 +57,7 @@ function Shell() {
 }
 
 export default function App() {
-  const wallets = useMemo(() => [new PhantomWalletAdapter(), new SolflareWalletAdapter()], []);
+  const wallets = useMemo(() => (DEMO_MODE ? [new DemoWalletAdapter()] : [new PhantomWalletAdapter(), new SolflareWalletAdapter()]), []);
   return (
     <ConnectionProvider endpoint={RPC_URL}>
       <WalletProvider wallets={wallets} autoConnect>

@@ -41,3 +41,5 @@ input, select { background:#0b0e14; border:1px solid var(--line); color:var(--te
 .toast { background:var(--panel); border:1px solid var(--line); border-left:4px solid var(--accent); padding:10px 14px; border-radius:8px; font-size:14px; cursor:pointer; }
 .toast.ok { border-left-color:var(--yes); } .toast.err { border-left-color:var(--no); }
 @media (max-width:640px) { .bar-row { flex-wrap:wrap; } nav { order:3; flex-basis:100%; } }
+
+.demo-badge { background:#f5b942; color:#000; font-size:12px; font-weight:700; padding:3px 8px; border-radius:6px; margin-left:8px; }

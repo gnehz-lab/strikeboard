@@ -9,6 +9,7 @@ import {
 import type { MarketAcc, PositionAcc } from "../lib/chain";
 import { readPush, inWindow } from "../lib/pyth";
 import { StatusBadge } from "./Markets";
+import { DEMO_MODE } from "../lib/demoWallet";
 
 export default function Detail({ id }: { id: string }) {
   const { program, wallet, toast, programFound } = useApp();
@@ -180,6 +181,7 @@ export default function Detail({ id }: { id: string }) {
             <b>Your position</b>
             <div className="small">YES {fmtSol(pos.yesAmount)} · NO {fmtSol(pos.noAmount)} {pos.claimed && <span className="badge st-resolved-yes">claimed</span>}</div>
             {myClaim > 0n && <button className="btn big" disabled={busy} onClick={claim}>Claim {lamportsToSol(myClaim).toFixed(4)} SOL</button>}
+            {DEMO_MODE && pos.claimed && <button className="btn" disabled={busy} onClick={claim}>Demo: try claiming again</button>}
           </div>
         )}
       </div>
