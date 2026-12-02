@@ -150,7 +150,29 @@ def run(prep):
         def s9():
             p.evaluate("h=>window.__card(h)", title_card("Short, simple, oracle-settled price markets") + f'<div class="small">Program {PROGRAM_ID} (devnet)</div>')
         a3.scene("s9", s9, caption=DISC, min_pad=2.5)
+        href = None
+        try:
+            href = p.locator(".toast a[href*='explorer.solana.com']").first.get_attribute("href", timeout=1000)
+        except Exception:
+            pass
         a3.finish()
+        if href and "cluster=devnet" in href:
+            try:
+                log("explorer shot", href.split("/tx/")[-1][:20], "...")
+                ex = Act(pw, "explorer")
+                # hide cursor/captions chrome: still show disclaimer caption
+                ex.page.goto(href, timeout=25000, wait_until="domcontentloaded")
+                ex.page.wait_for_timeout(1500)
+                # if a soft challenge appears, skip
+                title = ex.page.title()
+                if "explorer" not in title.lower() and "transaction" not in title.lower() and "solana" not in title.lower():
+                    raise RuntimeError("unexpected explorer title: " + title)
+                ex.page.evaluate("t=>window.__cap(t)", "The same transaction on Solana Explorer (devnet).")
+                ex.page.wait_for_timeout(4500)
+                ex.finish()
+            except Exception as e:
+                log("explorer shot skipped:", e)
+                # leave any partial rec/explorer dir; compose will ignore if no webm
 
 if __name__ == "__main__":
     prep = json.loads(sys.argv[1])

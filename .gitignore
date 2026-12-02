@@ -7,3 +7,11 @@ dist/
 .env
 test-ledger/
 scratch/
+# wallets / secrets (never commit)
+keys/
+**/test-wallets/
+**/*-keypair.json
+id.json
+**/.env
+**/.env.*
+*.json.key

@@ -269,13 +269,48 @@ Program keypair: `target/deploy/strikeboard-keypair.json`, backed up at `keys/st
 
 ## Demo video (draft, local only)
 
-`/workspace/contests/solana-pm/submission-draft/video/strikeboard-demo.mp4` (1280×800, H.264 + AAC, ~2:00) was recorded
-headlessly (own Playwright Chromium, no desktop browser, no real wallet) against **devnet**:
+A ~2:00 English walkthrough lives at
+`/workspace/contests/solana-pm/submission-draft/video/strikeboard-demo.mp4`
+(1280×800, H.264 + AAC). It is a draft: not uploaded, not the official submission until g approves.
 
-- **Demo mode** (`VITE_DEMO_WALLET=1`, off by default): the UI shows a "DEMO MODE · test wallet · no real funds" badge and offers
-  one extra wallet, "Demo Test Wallet (devnet only)". Its key is a throwaway devnet wallet (`keys/test-wallets/demo.json`,
-  600, git-ignored) injected by the recorder at runtime as `window.__STRIKEBOARD_DEMO_KEY__`; it is never in the repo or bundle.
-  Demo mode also adds a "Demo: try claiming again" button to show `AlreadyClaimed` being rejected on-chain.
-- Pipeline (`scripts/demo-video/`): `scripts/demo-video-prep.ts` (creates the demo market + tops up the test wallet) →
-  `record.py` (Playwright `record_video`, scripted storyboard) → `compose.py` (Piper TTS narration, local/free, + ffmpeg).
-  Voice: Piper `en_US-lessac-medium` (MIT/free). Needs `pip install piper-tts playwright` in a venv.
+It was recorded headlessly with this box's Playwright Chromium (no desktop browser, no MetaMask, no real wallet)
+against **devnet**, with English narration from the free local Piper voice `en_US-lessac-medium`. The exact
+disclaimer — *Devnet technical demo. Test tokens have no value. No real-money markets.* — is on the title card,
+the end card, the app's top bar, and the caption bar.
+
+**What the cut shows (≈2:00, not 3:00):** title + disclaimer → markets list and live Pyth prices → How it works
+(fully collateralized, no leverage) → connect the demo test wallet and buy YES (0.01 SOL) → create a 5-minute
+market in the UI → after expiry, Settle with Pyth (Resolved YES, settled price) → claim from Portfolio → a second
+claim is rejected on-chain (`AlreadyClaimed`) → on-chain safety-checks slide → end card with the program id.
+
+Captions sit in a reserved **128 px black bar at the bottom of the 1280×800 frame**. The page is padded so
+buttons and toasts stay above the bar and are never covered. There is no terminal in the video. A Solana
+Explorer clip was attempted and skipped (the toast's explorer link was not still on screen at the end of the last act).
+
+### Demo mode (`VITE_DEMO_WALLET=1`, off by default)
+
+When the frontend is started with `VITE_DEMO_WALLET=1`, it:
+
+- Shows a yellow badge: `DEMO MODE · test wallet · no real funds`.
+- Offers only one wallet adapter, labelled **Demo Test Wallet (devnet only)** — not Phantom or Solflare.
+- Reads the secret at runtime from `window.__STRIKEBOARD_DEMO_KEY__`, which the recorder injects. The key is a
+  throwaway devnet wallet at `keys/test-wallets/demo.json` (mode 600, git-ignored). It is **never** in the repo,
+  the bundle, or any committed file.
+- Adds a "Demo: try claiming again" button on a claimed position, so the video can show `AlreadyClaimed` without a real second wallet.
+
+Ordinary `npm run dev` does not enable this.
+
+### Re-recording
+
+Needs a venv with `piper-tts` and `playwright` (this box: `/workspace/contests/solana-pm/video-work/venv`),
+the Piper voice under `video-work/voices/`, and the demo dev server:
+
+```bash
+cd app && VITE_DEMO_WALLET=1 npm run dev -- --port 5391
+# in another shell:
+./scripts/demo-video/run_all.sh   # prep a short-expiry market, record, then compose.py writes the mp4
+```
+
+`scripts/demo-video-prep.ts` tops up the test wallet from the deployer, creates a SOL/USD market with the strike
+a little under spot (so YES wins), and adds it to the keeper skip list so the on-screen Settle click does the work.
+
