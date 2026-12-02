@@ -266,3 +266,16 @@ What StrikeBoard defends against, and how (all enforced on-chain in `programs/st
 - Demo: keep `npm run devnet:keeper` running so expired markets get settled inside their 180 s window.
 
 Program keypair: `target/deploy/strikeboard-keypair.json`, backed up at `keys/strikeboard-program-keypair.json` (git-ignored).
+
+## Demo video (draft, local only)
+
+`/workspace/contests/solana-pm/submission-draft/video/strikeboard-demo.mp4` (1280×800, H.264 + AAC, ~2:00) was recorded
+headlessly (own Playwright Chromium, no desktop browser, no real wallet) against **devnet**:
+
+- **Demo mode** (`VITE_DEMO_WALLET=1`, off by default): the UI shows a "DEMO MODE · test wallet · no real funds" badge and offers
+  one extra wallet, "Demo Test Wallet (devnet only)". Its key is a throwaway devnet wallet (`keys/test-wallets/demo.json`,
+  600, git-ignored) injected by the recorder at runtime as `window.__STRIKEBOARD_DEMO_KEY__`; it is never in the repo or bundle.
+  Demo mode also adds a "Demo: try claiming again" button to show `AlreadyClaimed` being rejected on-chain.
+- Pipeline (`scripts/demo-video/`): `scripts/demo-video-prep.ts` (creates the demo market + tops up the test wallet) →
+  `record.py` (Playwright `record_video`, scripted storyboard) → `compose.py` (Piper TTS narration, local/free, + ffmpeg).
+  Voice: Piper `en_US-lessac-medium` (MIT/free). Needs `pip install piper-tts playwright` in a venv.

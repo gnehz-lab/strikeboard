@@ -1,0 +1,12 @@
+{
+ "s1": "This is a devnet technical demo. Test tokens have no value, and there are no real-money markets.",
+ "s2": "StrikeBoard is short-duration crypto price markets on Solana. Will SOL be above a strike price in a few minutes? Each card shows a live Pyth price, a countdown, and the pools on each side.",
+ "s3": "It is fully collateralized and parimutuel. Your stake is your maximum loss. There is no leverage, no funding rate, and no liquidation.",
+ "s4": "I connect a devnet test wallet, open a market, and buy YES with one hundredth of a SOL. It is a single transaction, and the stake goes into a vault owned by the program.",
+ "s5": "Anyone can create a market. Pick an asset, the strike is prefilled from Pyth's on-chain price, choose a duration, and seed both sides.",
+ "s6": "Back to the first market. It has now expired, and at expiry anyone can settle it. The program accepts only a fully verified price from Pyth's official receiver, for the right feed, published inside the settlement window, with a tight confidence interval. No admin can pick the winner.",
+ "s8": "If nobody settles, anyone can void the market after a grace period, and every stake is refunded. Thirty-four integration tests cover forged prices, stale prices, signer checks, and more.",
+ "s9": "StrikeBoard: short, simple, oracle-settled price markets on Solana. Devnet only.",
+ "s7a": "The market is resolved from the Pyth price, and YES wins. Winners claim their share of the pot.",
+ "s7b": "If I try to claim again, the program rejects it on-chain."
+}
