@@ -32,6 +32,11 @@ pub const PYTH_RECEIVER_CORE: Pubkey = pubkey!("rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1V
 pub const PYTH_RECEIVER_COMPAT: Pubkey = pubkey!("rec2HHDDnjLfj4kE7VyEtFA1HPGQLK33259532cRyHp");
 pub const ALLOWED_PYTH_RECEIVERS: [Pubkey; 2] = [PYTH_RECEIVER_CORE, PYTH_RECEIVER_COMPAT];
 
+/// Reject a settlement price whose Pyth confidence interval is wider than this (basis points of price).
+/// 100 bps = 1%. Observed devnet SOL/BTC/ETH conf is ~0.01-0.1%. If every in-window update is too wide the
+/// market cannot resolve and falls through to `void_market` (full refunds).
+pub const MAX_CONF_BPS: u64 = 100;
+
 pub const CONFIG_SEED: &[u8] = b"config";
 pub const MARKET_SEED: &[u8] = b"market";
 pub const VAULT_SEED: &[u8] = b"vault";
@@ -244,6 +249,12 @@ pub mod strikeboard {
         require!(
             msg.publish_time >= market.expiry_ts && msg.publish_time <= window_end,
             StrikeError::PublishTimeOutsideWindow
+        );
+
+        require!(msg.price > 0, StrikeError::InvalidPrice);
+        require!(
+            math::conf_within_bps(msg.price, msg.conf, MAX_CONF_BPS),
+            StrikeError::PriceConfidenceTooWide
         );
 
         let above = math::price_strictly_above(
@@ -705,4 +716,8 @@ pub enum StrikeError {
     MathOverflow,
     #[msg("Price account is not owned by an official Pyth receiver program")]
     PriceAccountNotOwnedByReceiver,
+    #[msg("Pyth price must be positive")]
+    InvalidPrice,
+    #[msg("Pyth confidence interval too wide relative to price")]
+    PriceConfidenceTooWide,
 }

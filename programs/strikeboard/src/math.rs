@@ -25,6 +25,15 @@ pub fn price_strictly_above(price: i64, price_expo: i32, strike: i64, strike_exp
     Ok(p > s)
 }
 
+/// Confidence check: `conf <= |price| * max_bps / 10_000` (u128, no overflow). Requires price > 0
+/// (a crypto USD price can never legitimately be <= 0).
+pub fn conf_within_bps(price: i64, conf: u64, max_bps: u64) -> bool {
+    if price <= 0 {
+        return false;
+    }
+    (conf as u128) * 10_000u128 <= (price as u128) * (max_bps as u128)
+}
+
 fn scale(v: i64, pow: u32) -> Result<i128> {
     require!(pow <= 36, StrikeError::MathOverflow);
     10i128
@@ -36,6 +45,17 @@ fn scale(v: i64, pow: u32) -> Result<i128> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn conf_check() {
+        assert!(conf_within_bps(100_00000000, 1_00000000, 100)); // exactly 1%
+        assert!(!conf_within_bps(100_00000000, 1_00000001, 100));
+        assert!(!conf_within_bps(0, 0, 100));
+        assert!(!conf_within_bps(-5, 0, 100));
+        // extreme values must not overflow (u128 math)
+        assert!(!conf_within_bps(i64::MAX, u64::MAX, 100));
+        assert!(conf_within_bps(i64::MAX, 0, 0));
+    }
 
     #[test]
     fn payout_basic() {

@@ -70,6 +70,7 @@ describe("strikeboard", () => {
     partial?: number;
     owner?: PublicKey;
     corruptDiscriminator?: boolean;
+    conf?: bigint;
   }): PublicKey {
     const key = Keypair.generate().publicKey;
     priceAccCounter++;
@@ -78,7 +79,7 @@ describe("strikeboard", () => {
       message: {
         feedId: opts.feed ?? SOL_FEED,
         price: opts.price,
-        conf: 1000n,
+        conf: opts.conf ?? 1000n,
         exponent: opts.expo ?? -8,
         publishTime: opts.publishTime,
       },
@@ -312,6 +313,19 @@ describe("strikeboard", () => {
       }
     });
 
+    it("rejects a Pyth price whose confidence interval is wider than 1% (MAX_CONF_BPS)", async () => {
+      // price 160.00000000, 1% = 1.6 => conf 1.60000001 rejected
+      const wide = injectPrice({ price: 160_00000000n, publishTime: m.expiryTs + 5n, conf: 1_60000001n });
+      await expectErr(resolve(m.market, wide), "PriceConfidenceTooWide");
+    });
+
+    it("rejects non-positive Pyth prices", async () => {
+      for (const price of [0n, -1n]) {
+        const pu = injectPrice({ price, publishTime: m.expiryTs + 5n, conf: 0n });
+        await expectErr(resolve(m.market, pu), "InvalidPrice");
+      }
+    });
+
     it("rejects receiver-owned accounts with a wrong discriminator", async () => {
       for (const owner of [PYTH_RECEIVER_ID, PYTH_RECEIVER_COMPAT_ID]) {
         const pu = injectPrice({ price: 160_00000000n, publishTime: m.expiryTs + 5n, owner, corruptDiscriminator: true });
@@ -467,6 +481,60 @@ describe("strikeboard", () => {
       expect(await claimDelta(m.market, creator)).to.eq(BigInt(2 * seed));
       await expectErr(claim(m.market, alice), "AlreadyClaimed");
       expect(bal(m.vault)).to.eq(svm.minimumBalanceForRentExemption(0n));
+    });
+  });
+
+  describe("signer / account substitution", () => {
+    it("cannot claim someone else's position, use another market's vault, or skip the user signature", async () => {
+      const m = await createMarket({ strike: 150_00000000n });
+      const m2 = await createMarket({ strike: 150_00000000n, seedYes: 0.01 * SOL, seedNo: 0.01 * SOL });
+      await buy(m.market, alice, "yes", 1 * SOL);
+      await buy(m.market, bob, "no", 1 * SOL);
+      setTime(m.expiryTs + 10n);
+      await resolve(m.market, injectPrice({ price: 160_00000000n, publishTime: m.expiryTs + 3n }));
+      const eve = Keypair.generate();
+      svm.airdrop(eve.publicKey, BigInt(1 * SOL));
+      // eve signs but passes alice's position => position PDA seeds (market, user) don't match
+      svm.expireBlockhash();
+      await expectErr(
+        program.methods.claim().accountsStrict({
+          market: m.market, vault: vaultPda(m.market), position: positionPda(m.market, alice.publicKey),
+          user: eve.publicKey, systemProgram: SystemProgram.programId,
+        }).signers([eve]).rpc(),
+        "ConstraintSeeds"
+      );
+      // alice tries to drain another market's vault
+      svm.expireBlockhash();
+      await expectErr(
+        program.methods.claim().accountsStrict({
+          market: m.market, vault: vaultPda(m2.market), position: positionPda(m.market, alice.publicKey),
+          user: alice.publicKey, systemProgram: SystemProgram.programId,
+        }).signers([alice]).rpc(),
+        "ConstraintSeeds"
+      );
+      // alice's claim without alice's signature (fee payer only) must be rejected
+      svm.expireBlockhash();
+      let failed = false;
+      try {
+        const ix = await program.methods.claim().accountsStrict({
+          market: m.market, vault: vaultPda(m.market), position: positionPda(m.market, alice.publicKey),
+          user: alice.publicKey, systemProgram: SystemProgram.programId,
+        }).instruction();
+        ix.keys.forEach((k) => { if (k.pubkey.equals(alice.publicKey)) k.isSigner = false; });
+        await provider.sendAndConfirm!(new (require("@solana/web3.js").Transaction)().add(ix));
+      } catch { failed = true; }
+      expect(failed, "unsigned claim must fail").to.eq(true);
+      // the real owner can still claim exactly 2 SOL
+      expect(await claimDelta(m.market, alice)).to.eq(BigInt(2 * SOL));
+    });
+
+    it("void_market is rejected before expiry + window + grace and on resolved markets", async () => {
+      const m = await createMarket({ strike: 150_00000000n, seedYes: 0.01 * SOL, seedNo: 0.01 * SOL, window: 60 });
+      setTime(m.expiryTs + 61n);
+      await expectErr(voidMarket(m.market), "VoidTooEarly");
+      await resolve(m.market, injectPrice({ price: 160_00000000n, publishTime: m.expiryTs + 30n }));
+      setTime(m.expiryTs + 60n + BigInt(VOID_GRACE_SECS) + 1n);
+      await expectErr(voidMarket(m.market), "MarketNotOpen");
     });
   });
 

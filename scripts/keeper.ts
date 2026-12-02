@@ -4,7 +4,7 @@
 //     with publish_time in [expiry, expiry + window] exists;
 //   - past expiry + window + VOID_GRACE_SECS: void_market (full refunds).
 // Permissionless: the wallet (default keys/devnet-deployer.json) only pays tx fees. Logs to e2e-results/keeper.log.
-// Usage: tsx scripts/keeper.ts [--once]   Env: KEEPER_INTERVAL_MS, KEEPER_SYMBOLS (e.g. "BTC/USD,ETH/USD"), KEEPER_LOG
+// Usage: tsx scripts/keeper.ts [--once]   Env: KEEPER_INTERVAL_MS, KEEPER_SYMBOLS (e.g. "BTC/USD,ETH/USD"), KEEPER_LOG, KEEPER_SKIP_FILE
 import * as fs from "fs";
 import * as path from "path";
 import {
@@ -16,6 +16,9 @@ import { VOID_GRACE_SECS } from "../sdk/lib";
 /** Optional comma list of symbols to handle (e.g. "ETH/USD"); default: all markets. */
 const ONLY = process.env.KEEPER_SYMBOLS?.split(",").map((x) => x.trim());
 const INTERVAL = Number(process.env.KEEPER_INTERVAL_MS ?? 3000);
+/** Markets the keeper must ignore (one pubkey per line), e.g. markets a wallet-flow test settles/voids itself. Re-read every tick. */
+const SKIP_FILE = process.env.KEEPER_SKIP_FILE ?? path.join(ROOT, "e2e-results/keeper-skip.txt");
+const skipped = () => new Set(fs.existsSync(SKIP_FILE) ? fs.readFileSync(SKIP_FILE, "utf8").split(/\s+/).filter(Boolean) : []);
 const LOG = process.env.KEEPER_LOG ?? path.join(ROOT, "e2e-results/keeper.log");
 
 function log(s: string) {
@@ -37,7 +40,8 @@ main(async () => {
   while (!stop) {
     try {
       const now = await chainNow(ctx.connection);
-      const markets = (await ctx.program.account.market.all()).filter((x) => statusName(x.account.status) === "open" && (!ONLY || ONLY.includes(x.account.symbol)));
+      const skip = skipped();
+      const markets = (await ctx.program.account.market.all()).filter((x) => statusName(x.account.status) === "open" && (!ONLY || ONLY.includes(x.account.symbol)) && !skip.has(x.publicKey.toBase58()));
       const feedCache = new Map<string, PriceRead[]>();
       for (const { publicKey: market, account: m } of markets) {
         const expiry = m.expiryTs.toNumber();
