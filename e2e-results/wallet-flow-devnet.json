@@ -134,6 +134,74 @@
       ],
       "phase": "flow",
       "voidMarket": "3QF2RkjCzSDiRMW4dxDAgq3wyCBxNEtVaVKZZ3afYuqU"
+    },
+    {
+      "at": "2026-12-02T03:43:54.729Z",
+      "steps": [
+        {
+          "phase": "C",
+          "step": "bob (any wallet) calls void_market on 3QF2RkjCzSDiRMW4dxDAgq3wyCBxNEtVaVKZZ3afYuqU",
+          "signature": "E1pNqjfWhjnsAhzTVKBx4YsHziXw5orEkA95jkreqnMPfnogERFQnAVAYqkTYKciifQhBDxs8UBUtiorHiYYJD7",
+          "explorer": "https://explorer.solana.com/tx/E1pNqjfWhjnsAhzTVKBx4YsHziXw5orEkA95jkreqnMPfnogERFQnAVAYqkTYKciifQhBDxs8UBUtiorHiYYJD7?cluster=devnet"
+        },
+        {
+          "phase": "C",
+          "step": "alice claims refund (balance +0.009995 SOL net of fee)",
+          "signature": "5EPhos3tGCdooX9aebeHau9UFW1nCFm9Xgp99sxTm7FrCFDMTh1wjM4i9EBc9BotoM18p6H6WeviTtWUjkSZwvfn",
+          "explorer": "https://explorer.solana.com/tx/5EPhos3tGCdooX9aebeHau9UFW1nCFm9Xgp99sxTm7FrCFDMTh1wjM4i9EBc9BotoM18p6H6WeviTtWUjkSZwvfn?cluster=devnet"
+        },
+        {
+          "phase": "C",
+          "step": "alice double refund — failed as expected with AlreadyClaimed"
+        },
+        {
+          "phase": "C",
+          "step": "close_position alice",
+          "signature": "4zEbz7rGjaxnvyWXvnae5gHj4Y3awR1un59U7v28tQWGx185sokvAxDsHQ1pJqTh5HdGzVZJ8HPCfpaYzmrQvrrx",
+          "explorer": "https://explorer.solana.com/tx/4zEbz7rGjaxnvyWXvnae5gHj4Y3awR1un59U7v28tQWGx185sokvAxDsHQ1pJqTh5HdGzVZJ8HPCfpaYzmrQvrrx?cluster=devnet"
+        },
+        {
+          "phase": "C",
+          "step": "bob claims refund (balance +0.009995 SOL net of fee)",
+          "signature": "2vhMU8qqiXrwEJhxfvBwpCfLc5ZnBjfubpzm6aNkzaJUjrBPcTjesYcGYxg75a14JuNfEwwTN7KYravAtSNuLmHb",
+          "explorer": "https://explorer.solana.com/tx/2vhMU8qqiXrwEJhxfvBwpCfLc5ZnBjfubpzm6aNkzaJUjrBPcTjesYcGYxg75a14JuNfEwwTN7KYravAtSNuLmHb?cluster=devnet"
+        },
+        {
+          "phase": "C",
+          "step": "bob double refund — failed as expected with AlreadyClaimed"
+        },
+        {
+          "phase": "C",
+          "step": "close_position bob",
+          "signature": "4z45S6374LAg54SM3C6aAFRDAxj3QmsSLHk9i2YFFWUq4CzNZvMSRGx7HY7TgXua6jJR53LHP5dD5aExfeAc9wcq",
+          "explorer": "https://explorer.solana.com/tx/4z45S6374LAg54SM3C6aAFRDAxj3QmsSLHk9i2YFFWUq4CzNZvMSRGx7HY7TgXua6jJR53LHP5dD5aExfeAc9wcq?cluster=devnet"
+        }
+      ],
+      "phase": "void"
+    },
+    {
+      "at": "2026-12-02T03:44:30.492Z",
+      "steps": [
+        {
+          "phase": "sweep",
+          "step": "return 0.045232 SOL from 4TFjfHCCMRnq2oRCKfoCQmCzifRQkt7ggRKh3Up7eqax",
+          "signature": "4tgsMhKmxVvRDDKH9eeuUK4V5RvoaMjoKvUkSrJqQjZgvPfMVQrUNMFtF2Pu7RP28V7ANBHrUCvPAffPF4uP5dWd",
+          "explorer": "https://explorer.solana.com/tx/4tgsMhKmxVvRDDKH9eeuUK4V5RvoaMjoKvUkSrJqQjZgvPfMVQrUNMFtF2Pu7RP28V7ANBHrUCvPAffPF4uP5dWd?cluster=devnet"
+        },
+        {
+          "phase": "sweep",
+          "step": "return 0.059960 SOL from hL7WP2rxDtFqXwHpV76C8TvKteP4hZYofTQNv1u8G2x",
+          "signature": "3SmxBYLykfBLjLpEgwQmmHbHxYc8WFMEVKUJC3eeNs6QotYXthe4mo3uG7i3kDjosZP9nf91eFNDtUGcK7HeRPnu",
+          "explorer": "https://explorer.solana.com/tx/3SmxBYLykfBLjLpEgwQmmHbHxYc8WFMEVKUJC3eeNs6QotYXthe4mo3uG7i3kDjosZP9nf91eFNDtUGcK7HeRPnu?cluster=devnet"
+        },
+        {
+          "phase": "sweep",
+          "step": "return 0.039945 SOL from CY1ctfbfjrjhkCEaj2PA8v57f1Zj6kJLXLPg7JhyFo1g",
+          "signature": "APEJHNrXP5NB7jSgFwmRZLrZ65eP1F6hBsoy42oAZJNutYxxxpPFzGKASb6iDnQhvHnqVW6DXyWhBSLyvymCiGa",
+          "explorer": "https://explorer.solana.com/tx/APEJHNrXP5NB7jSgFwmRZLrZ65eP1F6hBsoy42oAZJNutYxxxpPFzGKASb6iDnQhvHnqVW6DXyWhBSLyvymCiGa?cluster=devnet"
+        }
+      ],
+      "phase": "sweep"
     }
   ]
 }
