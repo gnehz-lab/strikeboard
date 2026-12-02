@@ -1,7 +1,7 @@
 import { ALL_FEEDS, useApp, useMarkets, useNow, useQuotes } from "../lib/hooks";
 import { countdown, feedHex, fmtSol, odds, question, statusOf, STATUS_LABEL } from "../lib/chain";
 import type { MarketRow } from "../lib/chain";
-import type { Quote } from "../lib/hermes";
+import type { Quote } from "../lib/pyth";
 
 export function StatusBadge({ m, now }: { m: MarketRow["acc"]; now: number }) {
   const s = statusOf(m, now);

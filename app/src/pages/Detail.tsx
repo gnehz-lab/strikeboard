@@ -1,14 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { BN } from "@coral-xyz/anchor";
 import { PublicKey } from "@solana/web3.js";
-import { PythSolanaReceiver } from "@pythnetwork/pyth-solana-receiver";
 import { useApp, useNow, useQuotes, errMsg } from "../lib/hooks";
 import {
   claimable, configPda, connection, countdown, estPayout, feedHex, fmtPriceExpo, fmtSol, hhmm, lamportsToSol, MIN_BUY_LAMPORTS,
   odds, positionPda, question, statusOf, strikeNum, vaultPda, VOID_GRACE_SECS,
 } from "../lib/chain";
 import type { MarketAcc, PositionAcc } from "../lib/chain";
-import { fetchUpdateAt } from "../lib/hermes";
+import { readPush, inWindow } from "../lib/pyth";
 import { StatusBadge } from "./Markets";
 
 export default function Detail({ id }: { id: string }) {
@@ -90,24 +89,23 @@ export default function Detail({ id }: { id: string }) {
     if (!wallet) throw new Error("Connect a wallet first");
     const market = key!;
     const feed = feedHex(m.feedId);
-    toast("info", "Fetching Pyth update for expiry from Hermes…");
-    const upd = await fetchUpdateAt(expiry, feed);
-    if (upd.publishTime && (upd.publishTime < expiry || upd.publishTime > windowEnd))
-      throw new Error(`Hermes price published at ${upd.publishTime} is outside the settlement window [${expiry}, ${windowEnd}]. Market can only be voided after the grace period.`);
-    const receiver = new PythSolanaReceiver({ connection, wallet: wallet as never });
-    const builder = receiver.newTransactionBuilder({ closeUpdateAccounts: true });
-    await builder.addPostPriceUpdates(upd.data);
-    const resolveIx = await program.methods.resolve()
-      .accountsStrict({ market, priceUpdate: PublicKey.default, resolver: wallet.publicKey })
-      .instruction();
-    await builder.addPriceConsumerInstructions(async (getPriceUpdateAccount) => {
-      const priceUpdate = getPriceUpdateAccount(feed);
-      const ix = resolveIx.keys.map((k) => (k.pubkey.equals(PublicKey.default) ? { ...k, pubkey: priceUpdate } : k));
-      return [{ instruction: { ...resolveIx, keys: ix } as typeof resolveIx, signers: [] }];
-    });
-    const txs = await builder.buildVersionedTransactions({ computeUnitPriceMicroLamports: 50_000 });
-    const sigs = await receiver.provider.sendAll(txs, { skipPreflight: false });
-    return sigs[sigs.length - 1];
+    // Free path: Pyth sponsored push-feed accounts (official receivers rec2.../rec5...). Poll until an in-window update exists.
+    for (let i = 0; i < 60; i++) {
+      const list = await readPush([feed]);
+      const hit = inWindow(list, expiry, windowEnd);
+      if (hit) {
+        return program.methods.resolve()
+          .accountsStrict({ market, priceUpdate: hit.account, resolver: wallet.publicKey })
+          .rpc();
+      }
+      const nowS = Math.floor(Date.now() / 1000);
+      const newest = Math.max(0, ...list.map((x) => x.publishTime));
+      if (nowS > windowEnd && newest > windowEnd)
+        throw new Error(`No Pyth update left inside the settlement window [${expiry}, ${windowEnd}] (push feed has moved on). The market can be voided after the grace period; everyone is refunded.`);
+      if (i === 0) toast("info", "Waiting for the next Pyth push-feed update inside the settlement window...");
+      await new Promise((r) => setTimeout(r, 3000));
+    }
+    throw new Error("Timed out waiting for an in-window Pyth update");
   });
 
   const myClaim = pos ? claimable(m, pos) : 0n;
@@ -159,7 +157,7 @@ export default function Detail({ id }: { id: string }) {
         {isOpenStatus && now >= expiry && (
           <div className="trade">
             <button className="btn big" disabled={busy || !wallet} onClick={settle}>Settle with Pyth</button>
-            <p className="muted small">Permissionless. Posts the Hermes price for {hhmm(expiry)} (fully verified) and calls <code>resolve</code>; update accounts are closed afterward to recover rent.</p>
+            <p className="muted small">Permissionless. Reads Pyth's free sponsored push-feed account (owned by an official Pyth receiver, fully verified) and calls <code>resolve</code> with the first update published inside the settlement window. The keeper script normally does this automatically.</p>
             {now > voidAt && <button className="btn" disabled={busy || !wallet} onClick={voidIt}>Void market (refund everyone)</button>}
             {now <= voidAt && <p className="muted small">If nobody settles by {hhmm(voidAt)} the market can be voided and all stakes refunded.</p>}
           </div>

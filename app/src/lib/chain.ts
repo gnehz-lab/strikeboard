@@ -4,13 +4,21 @@ import { Connection, Keypair, PublicKey } from "@solana/web3.js";
 import idl from "../idl/strikeboard.json";
 import type { Strikeboard } from "../idl/strikeboard";
 
-export const RPC_URL = "https://api.devnet.solana.com";
+/** RPC: devnet by default; VITE_RPC may override (e.g. http://127.0.0.1:8899 for a local test validator). */
+export const RPC_URL: string = (import.meta.env.VITE_RPC as string | undefined) || "https://api.devnet.solana.com";
+export const IS_LOCAL_RPC = ["localhost", "127.0.0.1", "0.0.0.0", "[::1]"].includes(new URL(RPC_URL).hostname);
 export const DEVNET_GENESIS = "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG";
+export const MAINNET_GENESIS = "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d";
+export const CLUSTER_LABEL = IS_LOCAL_RPC ? "localnet" : "devnet";
 export const PROGRAM_ID = new PublicKey("CRzXCg7zUqb7jNzhDMQmcvaTxiYgAxJDPSEKmveeUwKf");
 export const MIN_BUY_LAMPORTS = 1_000_000;
 export const VOID_GRACE_SECS = 3600;
-export const SETTLE_WINDOW_SECS = 120;
-export const explorerTx = (sig: string) => `https://explorer.solana.com/tx/${sig}?cluster=devnet`;
+export const SETTLE_WINDOW_SECS = 180;
+const clusterQ = IS_LOCAL_RPC ? `cluster=custom&customUrl=${encodeURIComponent(RPC_URL)}` : "cluster=devnet";
+export const explorerTx = (sig: string) => `https://explorer.solana.com/tx/${sig}?${clusterQ}`;
+export const explorerAddr = (a: string) => `https://explorer.solana.com/address/${a}?${clusterQ}`;
+/** In-app link to a market detail page (query-string route; hash routes #/market/<pk> still work). */
+export const marketHref = (pk: PublicKey | string) => `?market=${pk.toString()}`;
 
 export const FEEDS = {
   SOL: "ef0d8b6fda2ceba41da15d4095d1da392a0d2f8ed0c6c7bc0f4cfac8c280b56d",
@@ -25,7 +33,7 @@ export type MarketAcc = {
   id: BN; creator: PublicKey; feedId: number[]; symbol: string; strikePrice: BN; strikeExpo: number;
   closeTs: BN; expiryTs: BN; settleWindowSecs: number; yesPool: BN; noPool: BN;
   status: Record<string, object>; outcome: Record<string, object>;
-  settledPrice: BN; settledExpo: number; settledPublishTime: BN; createdTs: BN;
+  settledPrice: BN; settledExpo: number; settledPublishTime: BN; settledReceiver: PublicKey; createdTs: BN;
 };
 export type PositionAcc = { market: PublicKey; owner: PublicKey; yesAmount: BN; noAmount: BN; claimed: boolean };
 export type MarketRow = { pubkey: PublicKey; acc: MarketAcc };
@@ -58,11 +66,14 @@ export const STATUS_LABEL: Record<Status, string> = {
   open: "Open", closed: "Closed – awaiting settlement", "resolved-yes": "Resolved YES", "resolved-no": "Resolved NO", voided: "Voided",
 };
 
+/** BN -> bigint via hex (avoids decimal BN#toString, see sdk/lib.ts toBigInt). */
+export const big = (v: BN | bigint | number): bigint =>
+  typeof v === "bigint" ? v : typeof v === "number" ? BigInt(v) : (v.isNeg() ? -1n : 1n) * BigInt("0x" + v.abs().toString(16));
 export function fmtPriceExpo(price: BN | bigint | number, expo: number): string {
-  const n = Number(price.toString()) * Math.pow(10, expo);
+  const n = Number(big(price)) * Math.pow(10, expo);
   return n.toLocaleString("en-US", { maximumFractionDigits: n >= 100 ? 2 : 4 });
 }
-export const strikeNum = (m: MarketAcc) => Number(m.strikePrice.toString()) * Math.pow(10, m.strikeExpo);
+export const strikeNum = (m: MarketAcc) => Number(big(m.strikePrice)) * Math.pow(10, m.strikeExpo);
 export const lamportsToSol = (l: number | BN | bigint) => Number(l.toString()) / 1e9;
 export const fmtSol = (l: number | BN | bigint) => lamportsToSol(l).toLocaleString("en-US", { maximumFractionDigits: 4 }) + " SOL";
 export const hhmm = (ts: number) => new Date(ts * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });

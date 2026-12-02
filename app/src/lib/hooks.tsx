@@ -2,10 +2,10 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import type { ReactNode } from "react";
 import { useAnchorWallet } from "@solana/wallet-adapter-react";
 import type { Wallet } from "@coral-xyz/anchor";
-import { connection, DEVNET_GENESIS, explorerTx, FEEDS, makeProgram, PROGRAM_ID } from "./chain";
+import { connection, DEVNET_GENESIS, explorerTx, FEEDS, IS_LOCAL_RPC, MAINNET_GENESIS, makeProgram, PROGRAM_ID } from "./chain";
 import type { MarketRow } from "./chain";
-import { fetchLatest } from "./hermes";
-import type { Quote } from "./hermes";
+import { freshest, pushFeedAccount, readPush, toQuote } from "./pyth";
+import type { PushPrice, Quote } from "./pyth";
 
 export function useNow(intervalMs = 1000) {
   const [now, setNow] = useState(() => Math.floor(Date.now() / 1000));
@@ -16,19 +16,43 @@ export function useNow(intervalMs = 1000) {
   return now;
 }
 
-/** Live Hermes quotes, polled every 5s, keyed by hex feed id. */
-export function useQuotes(feedIds: string[]) {
+/**
+ * Live Pyth prices straight from the on-chain push-feed accounts (compat + core), keyed by hex feed id.
+ * Subscribes with onAccountChange (websocket) and also re-reads every 10s as a fallback.
+ */
+export function usePushPrices(feedIds: string[]) {
   const key = [...new Set(feedIds)].sort().join(",");
-  const [quotes, setQuotes] = useState<Record<string, Quote>>({});
+  const [raw, setRaw] = useState<Record<string, PushPrice>>({}); // keyed by account
   useEffect(() => {
     const ids = key ? key.split(",") : [];
+    if (!ids.length) return;
     let dead = false;
-    const tick = () => fetchLatest(ids).then((q) => !dead && setQuotes((p) => ({ ...p, ...q }))).catch(() => {});
+    const put = (list: PushPrice[]) =>
+      !dead && setRaw((prev) => { const n = { ...prev }; for (const p of list) n[p.account.toBase58()] = p; return n; });
+    const tick = () => readPush(ids).then(put).catch(() => {});
     tick();
-    const t = setInterval(tick, 5000);
-    return () => { dead = true; clearInterval(t); };
+    const t = setInterval(tick, 10000);
+    const subs: number[] = [];
+    for (const f of ids)
+      for (const k of ["compat", "core"] as const) {
+        const acct = pushFeedAccount(f, k);
+        try {
+          subs.push(connection.onAccountChange(acct, () => { readPush([f]).then(put).catch(() => {}); }, "confirmed"));
+        } catch { /* websocket unavailable: polling still works */ }
+      }
+    return () => { dead = true; clearInterval(t); subs.forEach((id) => connection.removeAccountChangeListener(id).catch(() => {})); };
   }, [key]);
-  return quotes;
+  return useMemo(() => Object.values(raw), [raw]);
+}
+
+/** Display quotes (freshest push account per feed). */
+export function useQuotes(feedIds: string[]): Record<string, Quote> {
+  const list = usePushPrices(feedIds);
+  return useMemo(() => {
+    const out: Record<string, Quote> = {};
+    for (const [f, p] of Object.entries(freshest(list))) out[f] = toQuote(p);
+    return out;
+  }, [list]);
 }
 export const ALL_FEEDS = Object.values(FEEDS) as string[];
 
@@ -52,7 +76,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
 
   useEffect(() => {
-    connection.getGenesisHash().then((g) => setChainOk(g === DEVNET_GENESIS ? "ok" : "wrong")).catch(() => setChainOk("wrong"));
+    // Devnet genesis required, except when VITE_RPC explicitly points at a localhost test validator.
+    connection.getGenesisHash()
+      .then((g) => setChainOk(g === DEVNET_GENESIS || (IS_LOCAL_RPC && g !== MAINNET_GENESIS) ? "ok" : "wrong"))
+      .catch(() => setChainOk("wrong"));
     connection.getAccountInfo(PROGRAM_ID).then((a) => setProgramFound(a?.executable ? "yes" : "no")).catch(() => setProgramFound("no"));
   }, []);
 
