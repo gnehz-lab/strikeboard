@@ -47,19 +47,24 @@ Events: `MarketCreated`, `Bought`, `Resolved`, `Voided`, `Claimed`.
 
 ## Pyth settlement rules
 
-`resolve` takes a `PriceUpdateV2` account (from `pyth-solana-receiver-sdk = 1.0.1`) and checks:
+`resolve` takes a Pyth `PriceUpdateV2` account (layout from `pyth-solana-receiver-sdk = 1.0.1`) and checks:
 
-1. Account is owned by the Pyth Receiver program `rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ` and has the right
-   discriminator (enforced by `Account<PriceUpdateV2>`).
+1. The account owner is one of the two **official Pyth receiver programs** (hard-coded allowlist
+   `ALLOWED_PYTH_RECEIVERS`): `rec5EKMGg6MxZYaMdyBfgwp4d5rB9T1VQH5pJv5LtFJ` (Pyth Core) or
+   `rec2HHDDnjLfj4kE7VyEtFA1HPGQLK33259532cRyHp` (Pyth Core Compatible). Then `PriceUpdateV2::try_deserialize`
+   (8-byte discriminator + layout). Any other owner fails with `PriceAccountNotOwnedByReceiver`.
 2. `verification_level == Full` (partially verified updates are rejected).
 3. `price_message.feed_id == market.feed_id`.
-4. `expiry_ts <= publish_time <= expiry_ts + settle_window_secs`.
-   Freshness is **not** checked against the current clock (`get_price_no_older_than` is deliberately not used), so a
-   market can be resolved long after expiry by posting a *historical* Hermes update for the window.
+4. `expiry_ts <= publish_time <= expiry_ts + settle_window_secs` (scripts/UI default window: 180 s).
+   Freshness is checked against the market window, **not** the current clock.
 5. `now >= expiry_ts`.
 
+The receiver used is stored on the market (`settled_receiver`) and emitted in the `Resolved` event.
+
 Strike vs. price comparison normalizes both to the smaller exponent in i128 (`math::price_strictly_above`).
-Anyone may resolve with any valid update inside the window; the first valid one wins (the window is short by design).
+Anyone may resolve with any valid update inside the window; the first valid one wins. **Known limitation:** a resolver can
+choose which official in-window update to use (e.g. the core or compat feed, or a later update within the window). The window
+is kept short (180 s, ~4-6 push updates) to bound this; the keeper resolves with the earliest in-window update it sees.
 
 Feed ids (hex): SOL/USD `ef0d8b6f…b56d`, BTC/USD `e62df6c8…5b43`, ETH/USD `ff61491a…0ace` — full values in `sdk/lib.ts`.
 
@@ -93,7 +98,7 @@ anchor build && anchor test
 # This box (NO rustup): the wrapper puts shims on PATH and forwards args to anchor
 ./scripts/build.sh build
 ./scripts/build.sh test          # builds, starts solana-test-validator, runs the mocha suite
-npm test                         # mocha suite only (LiteSVM; needs target/deploy/strikeboard.so + target/idl) — 24 tests
+npm test                         # mocha suite only (LiteSVM; needs target/deploy/strikeboard.so + target/idl) — 30 tests
 cargo test -p strikeboard        # Rust unit tests for the math
 npm run typecheck                # tsc over scripts/, sdk/, tests/
 ```
@@ -121,18 +126,24 @@ Build notes / pins (see `Cargo.lock`):
 
 ## Pyth price sources (important, 2026-12)
 
-- **Hermes now requires an API key.** Since 2026-08 `hermes.pyth.network` (and hermes-beta / benchmarks) return
-  `401 unauthorized` for every price-update endpoint (`/v2/updates/price/...`); only metadata such as
-  `/v2/price_feeds` and `/v2/updates/publisher_stake_caps/latest` stay public. Set `PYTH_API_KEY=<key>` (sent as
-  `Authorization: Bearer`) to enable the Hermes path; `HERMES_URL` overrides the host.
-- **Key-free fallback = sponsored feeds.** Pyth keeps push-oracle "sponsored" `PriceUpdateV2` accounts on devnet
-  (PDA of `pythWSnswVUd12oZpeFP8e9CVaEqJg25g1Vtc2biRsT`, seeds `[u16 LE shard 0, feed_id]`), Full-verified, owned by
-  the receiver. **SOL/USD** (`7UVimffx…`) updates every few seconds, so resolving right after expiry always finds a
-  `publish_time` inside `[expiry, expiry + window]` (`resolve.ts --wait` polls until it does).
-  **BTC/USD (`4cSM2e6r…`) and ETH/USD (`42amVS4K…`) sponsored accounts were days stale** when checked, so without a
-  Hermes key BTC/ETH markets cannot be created (no strike price) nor resolved; `seed.ts` skips them automatically.
-- A sponsored account only holds the *latest* price: if nobody resolves during the window, settlement needs a
-  historical Hermes update (key) — otherwise anyone can `void_market` after `expiry + window + 1h` (full refunds).
+- **Hermes now requires a (paid) API key.** Since 2026-08-26 `hermes.pyth.network` returns `401 unauthorized` for every
+  price-update endpoint; only metadata like `/v2/price_feeds` is public. StrikeBoard therefore does **not** use Hermes
+  by default (no paid APIs, no keys). An optional `PYTH_API_KEY` path is kept in `scripts/resolve.ts` but is off.
+- **Default = Pyth's free sponsored push-feed accounts on devnet.** These are `PriceUpdateV2` accounts, Full-verified,
+  written by Pyth and readable by anyone (PDA seeds `[u16 LE shard 0, feed_id]`):
+
+  | Feed | Pyth Core Compatible (push `pyt2F414…`, owner `rec2HHDD…`) — **preferred** | Pyth Core (push `pythWSns…`, owner `rec5EKMG…`) |
+  |---|---|---|
+  | SOL/USD | `7AviUf9nL62mcxNbQGKm4nKDQnPjswo6c5MX4D57HmyE` (fresh) | `7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE` (fresh) |
+  | BTC/USD | `APgzQGGdv2qCgBkX6aHVkrGePtBVDDg68GiqaM7rmtf5` (fresh) | `4cSM2e6r…` (stale on devnet) |
+  | ETH/USD | `7odryi4WfoMFHtv2eubdMgP1pqQMmdiXSK1N2tqZ2nRH` (fresh) | `42amVS4K…` (stale on devnet) |
+
+  Measured on 2026-12-02: updates roughly every 30-45 s.
+- **Keeper.** A push account only holds the latest price, so resolution must happen inside the window.
+  `npm run devnet:keeper` (scripts/keeper.ts) polls every 3 s and resolves each expired market with the first in-window
+  update; the UI "Settle with Pyth" button does the same. If nobody resolves in time, anyone can `void_market` after
+  `expiry + window + 1 h` and every stake is refunded — funds can never get stuck.
+- Live prices in the UI come from the same on-chain accounts (`getMultipleAccountsInfo` + `onAccountChange`).
 
 ## Devnet
 
