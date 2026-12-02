@@ -22,7 +22,11 @@
     "local:wormhole-check": "bash -c \"source target/local-accounts/env.sh && tsx scripts/local-wormhole-check.ts\"",
     "keeper": "tsx scripts/keeper.ts",
     "devnet:keeper": "tsx scripts/keeper.ts",
-    "local:keeper": "bash -c \"source target/local-accounts/env.sh && tsx scripts/keeper.ts\""
+    "local:keeper": "bash -c \"source target/local-accounts/env.sh && tsx scripts/keeper.ts\"",
+    "demo:markets": "./scripts/demo-markets.sh",
+    "devnet:wallet-flow": "tsx scripts/wallet-flow-devnet.ts flow",
+    "devnet:wallet-flow:void": "tsx scripts/wallet-flow-devnet.ts void",
+    "devnet:wallet-flow:sweep": "tsx scripts/wallet-flow-devnet.ts sweep"
   },
   "dependencies": {
     "@coral-xyz/anchor": "0.31.1",

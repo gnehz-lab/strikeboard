@@ -1,0 +1,139 @@
+{
+  "runs": [
+    {
+      "at": "2026-12-02T02:43:57.905Z",
+      "steps": [
+        {
+          "phase": "setup",
+          "step": "fund test wallets from deployer (top up to 0.050000 SOL)",
+          "signature": "4oAmL3QvvhmWwUBkDxbeT8n2HhEbzSSw6jXEphF4DUJtFRwUdW8a6AFZemS1zcKcscbFtyQkee1Z2XQ7DsGMtEAL",
+          "explorer": "https://explorer.solana.com/tx/4oAmL3QvvhmWwUBkDxbeT8n2HhEbzSSw6jXEphF4DUJtFRwUdW8a6AFZemS1zcKcscbFtyQkee1Z2XQ7DsGMtEAL?cluster=devnet"
+        },
+        {
+          "phase": "A",
+          "step": "creator creates SOL/USD market #7 3Mf9kJ9NJQs357i9ToPNYXRZKaZKm99eD9nQSMJWf8nt strike=7247196080e-8 seed 0.002/0.002",
+          "signature": "5Doa73d8MLsUKxTz78YFCsDzxfxzcAG2d2zA6wghkQnd1ga9vQy1JTNJBM9LUFyJqgMhFAed7H9b4eBWKchNJbGT",
+          "explorer": "https://explorer.solana.com/tx/5Doa73d8MLsUKxTz78YFCsDzxfxzcAG2d2zA6wghkQnd1ga9vQy1JTNJBM9LUFyJqgMhFAed7H9b4eBWKchNJbGT?cluster=devnet"
+        },
+        {
+          "phase": "A",
+          "step": "alice buys YES 0.010000 SOL",
+          "signature": "4YdaVopL2s7znb66eh4DXf5Sx2v4AMdGwJ6fk9riAC5WRSh6kQ4ZmRibYJbBSUBiEfMGQBL7qjJeDGHfBkFSW8Zq",
+          "explorer": "https://explorer.solana.com/tx/4YdaVopL2s7znb66eh4DXf5Sx2v4AMdGwJ6fk9riAC5WRSh6kQ4ZmRibYJbBSUBiEfMGQBL7qjJeDGHfBkFSW8Zq?cluster=devnet"
+        },
+        {
+          "phase": "A",
+          "step": "bob buys NO 0.010000 SOL",
+          "signature": "3inVNENSzgGesPE7MoWXuwaTQEfBTizJxAo8Kt6eXj88kPkmAqLDEhRfYkW5srxXQ4a4nGijWjxEwdxdAmQZrurT",
+          "explorer": "https://explorer.solana.com/tx/3inVNENSzgGesPE7MoWXuwaTQEfBTizJxAo8Kt6eXj88kPkmAqLDEhRfYkW5srxXQ4a4nGijWjxEwdxdAmQZrurT?cluster=devnet"
+        },
+        {
+          "phase": "B",
+          "step": "creator creates one-sided SOL/USD > $1 market #8 392pTKkXMm691wKDuoFcydXKwRxa1BZUmsN7VF25RRpT (no seed)",
+          "signature": "35teZtbVwR5MT77M2qxRGfupYQum4UMeMC1XT9F7H8PrcEmGJxz9yc4Wy9XKZA6zh3qFDjNboMhvSj3QRppC899i",
+          "explorer": "https://explorer.solana.com/tx/35teZtbVwR5MT77M2qxRGfupYQum4UMeMC1XT9F7H8PrcEmGJxz9yc4Wy9XKZA6zh3qFDjNboMhvSj3QRppC899i?cluster=devnet"
+        },
+        {
+          "phase": "B",
+          "step": "bob buys NO 0.010000 SOL (only stake)",
+          "signature": "26AKBimR9NNviA5ftgnRE2K7jSQyphpLzGGTiRLBtgTiobqVPmGfKab2EtMr2HVvMXmsPTGA3QBHAyEwP6bcMw3o",
+          "explorer": "https://explorer.solana.com/tx/26AKBimR9NNviA5ftgnRE2K7jSQyphpLzGGTiRLBtgTiobqVPmGfKab2EtMr2HVvMXmsPTGA3QBHAyEwP6bcMw3o?cluster=devnet"
+        },
+        {
+          "phase": "C",
+          "step": "creator creates SOL/USD market #9 3QF2RkjCzSDiRMW4dxDAgq3wyCBxNEtVaVKZZ3afYuqU that nobody will settle (window 30s)",
+          "signature": "4SG1ouQHfEaTLdLf6gPFUDHLjpNC2wPoEc3vfydKp8NA9Acc1o2Xq48j95Uq2Xqdroc3UFua2Ye1qTgmM7nfwUSb",
+          "explorer": "https://explorer.solana.com/tx/4SG1ouQHfEaTLdLf6gPFUDHLjpNC2wPoEc3vfydKp8NA9Acc1o2Xq48j95Uq2Xqdroc3UFua2Ye1qTgmM7nfwUSb?cluster=devnet"
+        },
+        {
+          "phase": "C",
+          "step": "alice buys YES 0.010000 SOL",
+          "signature": "5YUocDzAx49ncMKDgPh4DhjDiowQZdxTNLqK8nByFsjt9oc1QeHS69tmQ5uchdddV6st1KEXDgwaGeM2yXq8vE13",
+          "explorer": "https://explorer.solana.com/tx/5YUocDzAx49ncMKDgPh4DhjDiowQZdxTNLqK8nByFsjt9oc1QeHS69tmQ5uchdddV6st1KEXDgwaGeM2yXq8vE13?cluster=devnet"
+        },
+        {
+          "phase": "C",
+          "step": "bob buys NO 0.010000 SOL",
+          "signature": "3963G17W9h2vw8YMPm5AeyDAB4Y1cQtN16XmXG4zadkBhHkMdHeDNXfYfhGQCNDchMLwsrD1i2hPRTtSjJShYodt",
+          "explorer": "https://explorer.solana.com/tx/3963G17W9h2vw8YMPm5AeyDAB4Y1cQtN16XmXG4zadkBhHkMdHeDNXfYfhGQCNDchMLwsrD1i2hPRTtSjJShYodt?cluster=devnet"
+        },
+        {
+          "phase": "A",
+          "step": "alice claims before settlement — failed as expected with MarketNotSettled"
+        },
+        {
+          "phase": "A",
+          "step": "resolve by test wallet hL7WP2… from Pyth push feed 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE (publish_time 1796179394) → status=resolved outcome=yes",
+          "signature": "Fbkaku7EyNXChsURKaP8e81HTs77dLpNc4uBsvubiRVk8FujGDYvErjBxPLnm3ZCJdxLspQUxPQAnTs2d6Dy7zY",
+          "explorer": "https://explorer.solana.com/tx/Fbkaku7EyNXChsURKaP8e81HTs77dLpNc4uBsvubiRVk8FujGDYvErjBxPLnm3ZCJdxLspQUxPQAnTs2d6Dy7zY?cluster=devnet"
+        },
+        {
+          "phase": "A",
+          "step": "winner alice (YES) claims (balance +0.019995 SOL net of fee; pool 0.024 * stake share)",
+          "signature": "2SiErjnG83EFCEtY4ZJSZCs7LVRKKGUXzBkSPq3HVkiQtoHdm7RXgp7SDQDwcjhMKeeiYac9MTrYDA8uR1nVBDq3",
+          "explorer": "https://explorer.solana.com/tx/2SiErjnG83EFCEtY4ZJSZCs7LVRKKGUXzBkSPq3HVkiQtoHdm7RXgp7SDQDwcjhMKeeiYac9MTrYDA8uR1nVBDq3?cluster=devnet"
+        },
+        {
+          "phase": "A",
+          "step": "winner double-claim — failed as expected with AlreadyClaimed"
+        },
+        {
+          "phase": "A",
+          "step": "loser claim — failed as expected with NothingToClaim"
+        },
+        {
+          "phase": "A",
+          "step": "creator claims its winning-side seed share",
+          "signature": "4EUS1t8arG23Hd92YhRzkL3RjPnkrqeq4WMoQdpdVYgpAUe7EfobJjF11qishZSWk6hPF3JAm5dRkhQh3zckzSbV",
+          "explorer": "https://explorer.solana.com/tx/4EUS1t8arG23Hd92YhRzkL3RjPnkrqeq4WMoQdpdVYgpAUe7EfobJjF11qishZSWk6hPF3JAm5dRkhQh3zckzSbV?cluster=devnet"
+        },
+        {
+          "phase": "A",
+          "step": "close_position winner (rent back)",
+          "signature": "5SKvVpvRpDk844dWJd1qNNDYRaL4YMBNvhKQat97pcWHNqDQC2jSvEdGJdhRmPoPrBqWCu9vrwNChTRS7QijZQHf",
+          "explorer": "https://explorer.solana.com/tx/5SKvVpvRpDk844dWJd1qNNDYRaL4YMBNvhKQat97pcWHNqDQC2jSvEdGJdhRmPoPrBqWCu9vrwNChTRS7QijZQHf?cluster=devnet"
+        },
+        {
+          "phase": "A",
+          "step": "close_position loser (rent back)",
+          "signature": "2Be8LujyGoS5q3Jm1CRrmt131bMdWsw1FhY62WBy7nQSnPkWc5vX4nWCLXeo2Tk7sXBR8J9fTa3tGiDH27oWm9Zv",
+          "explorer": "https://explorer.solana.com/tx/2Be8LujyGoS5q3Jm1CRrmt131bMdWsw1FhY62WBy7nQSnPkWc5vX4nWCLXeo2Tk7sXBR8J9fTa3tGiDH27oWm9Zv?cluster=devnet"
+        },
+        {
+          "phase": "A",
+          "step": "close_position creator (rent back)",
+          "signature": "327Ug8XJrzkjYHwma6bc2f584h7rYqxzJKYVd2PGBsstxzrSo3LvH86teTA1trf2HWW3TZHD7ha4AYtuZfz6PWPN",
+          "explorer": "https://explorer.solana.com/tx/327Ug8XJrzkjYHwma6bc2f584h7rYqxzJKYVd2PGBsstxzrSo3LvH86teTA1trf2HWW3TZHD7ha4AYtuZfz6PWPN?cluster=devnet"
+        },
+        {
+          "phase": "B",
+          "step": "resolve by test wallet CY1ctf… from Pyth push feed 7UVimffxr9ow1uXYxsr4LHAcV58mLzhmwaeKvJ1pjLiE (publish_time 1796179394) → status=voided outcome=yes",
+          "signature": "5bsmeGhKeUfCxV8EJuZpYoTwCNrqJJGsBGp82AT9bTCzkVRLJvanNaYmp9hS81VsAZRz8NmB3dpZRogUHpuDeaMD",
+          "explorer": "https://explorer.solana.com/tx/5bsmeGhKeUfCxV8EJuZpYoTwCNrqJJGsBGp82AT9bTCzkVRLJvanNaYmp9hS81VsAZRz8NmB3dpZRogUHpuDeaMD?cluster=devnet"
+        },
+        {
+          "phase": "B",
+          "step": "bob claims full refund (balance +0.009995 SOL net of fee)",
+          "signature": "2JBGjTP2jqwAHLkEHRCgZQ3cMwsexrrnfee118HajS15LHriTghheQuuu6ArNjxTcK1bnbMYicRJKkTjQRRPxQL9",
+          "explorer": "https://explorer.solana.com/tx/2JBGjTP2jqwAHLkEHRCgZQ3cMwsexrrnfee118HajS15LHriTghheQuuu6ArNjxTcK1bnbMYicRJKkTjQRRPxQL9?cluster=devnet"
+        },
+        {
+          "phase": "B",
+          "step": "bob double refund — failed as expected with AlreadyClaimed"
+        },
+        {
+          "phase": "B",
+          "step": "close_position bob",
+          "signature": "FJVN7mPeKvDAJtXYzE1nmmFKX8LiNj3XCaD5J2eq7rvHJj8wa1Ltg83yPB1FSFaZg6Y5SixFY24eEYrf5zFsfwh",
+          "explorer": "https://explorer.solana.com/tx/FJVN7mPeKvDAJtXYzE1nmmFKX8LiNj3XCaD5J2eq7rvHJj8wa1Ltg83yPB1FSFaZg6Y5SixFY24eEYrf5zFsfwh?cluster=devnet"
+        },
+        {
+          "phase": "C",
+          "step": "void_market before expiry + window + 1h grace — failed as expected with VoidTooEarly"
+        }
+      ],
+      "phase": "flow",
+      "voidMarket": "3QF2RkjCzSDiRMW4dxDAgq3wyCBxNEtVaVKZZ3afYuqU"
+    }
+  ]
+}

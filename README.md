@@ -98,7 +98,7 @@ anchor build && anchor test
 # This box (NO rustup): the wrapper puts shims on PATH and forwards args to anchor
 ./scripts/build.sh build
 ./scripts/build.sh test          # builds, starts solana-test-validator, runs the mocha suite
-npm test                         # mocha suite only (LiteSVM; needs target/deploy/strikeboard.so + target/idl) — 30 tests
+npm test                         # mocha suite only (LiteSVM; needs target/deploy/strikeboard.so + target/idl) — 34 tests
 cargo test -p strikeboard        # Rust unit tests for the math
 npm run typecheck                # tsc over scripts/, sdk/, tests/
 ```
@@ -212,6 +212,46 @@ Rent figures are from `solana rent -u devnet` (devnet rent is currently lower th
 | Hermes path per resolve: temporary encoded VAA + price update rent (refunded on close) + fees | ~0.01 temp |
 
 **Recommended: fund the deployer with ≥ 2.1 SOL** (≈ 1.0 SOL remains after deploy for init/seed/e2e/demo).
+
+## Threat model
+
+What StrikeBoard defends against, and how (all enforced on-chain in `programs/strikeboard/src/lib.rs`):
+
+| Threat | Defence | Test |
+|---|---|---|
+| Fake / forged price account | `resolve` accepts only accounts **owned by the two official Pyth receiver programs** (`rec5EKMG…`, `rec2HHDD…`) with the `PriceUpdateV2` discriminator; anything else → `PriceAccountNotOwnedByReceiver` / `AccountDiscriminatorMismatch` | strikeboard.ts, real-pyth*.ts |
+| Partially verified Wormhole update | `verification_level == Full` required → `PriceNotFullyVerified` | both receivers tested |
+| Wrong asset | `feed_id` must equal the market's feed → `FeedIdMismatch` | ✓ |
+| Stale or early price (staleness) | `publish_time` must be in `[expiry_ts, expiry_ts + settle_window]` (window 30–3600 s; default 180 s) → `PublishTimeOutsideWindow`; resolve before expiry → `NotExpired` | ✓ |
+| Noisy / unreliable price | **Confidence check:** `conf ≤ price × 1%` (`MAX_CONF_BPS = 100`) → `PriceConfidenceTooWide`; `price > 0` → `InvalidPrice`. Observed devnet conf ≈ 0.01–0.1 % | ✓ |
+| Re-settlement / outcome flip | `resolve` requires `status == Open` → `MarketNotOpen`; outcome is final | ✓ |
+| Claiming someone else's winnings | Position PDA = `["position", market, user]` with `user: Signer`; mismatched user/position → `ConstraintSeeds`; unsigned claim rejected | ✓ signer test |
+| Draining another market's vault | Vault PDA = `["vault", market]` checked by seeds → `ConstraintSeeds` | ✓ |
+| Double claim / double refund | `position.claimed` flag → `AlreadyClaimed` | ✓ (local + devnet) |
+| Loser claim | payout 0 → `NothingToClaim` | ✓ |
+| Integer overflow | all pool/position arithmetic uses `checked_*` (→ `MathOverflow`), payout in u128, `overflow-checks = true` in release profile; price/strike comparison in i128 with bounded exponents | cargo unit tests |
+| Vault rent drain | vault rent-exempt minimum is paid by the creator outside both pools, so payouts can never take the vault below rent | ✓ (vault == rent after all claims) |
+| Funds stuck (nobody settles / oracle down / conf too wide) | permissionless `void_market` after `expiry + window + 1 h` → full refunds; one-sided winner pool → `Voided` at resolve → full refunds | ✓ (local + devnet) |
+| Admin abuse | the only admin power is `set_paused` (blocks *new* markets and buys). Admin **cannot** resolve, void early, move funds or change outcomes | ✓ |
+| Leverage / liquidation risk | none exist: fully collateralised; max loss = stake | by design |
+
+## Limitations
+
+- **Devnet technical demo only.** Test tokens have no value. No real-money markets. Not audited.
+- **Settlement-window dependence.** Hermes (historical signed prices) now needs a paid key, so settlement uses Pyth's free
+  push-feed accounts, which only hold the latest price. A market must be resolved within its window (default 180 s,
+  ~4–6 Pyth updates); the keeper does this automatically. If missed → void + full refund after 1 h.
+- **Resolver choice inside the window.** Any official, fully verified, in-window update is accepted, so a resolver can
+  pick between in-window updates (core vs compat feed, or a later update in the window). The short window bounds this.
+  A production version would pin "first update at/after expiry" (e.g. require `prev_publish_time < expiry_ts`) and use
+  Hermes/benchmarks for historical proofs.
+- **Upgradeable program.** The upgrade authority is the devnet deployer key (single key). A production deployment
+  would use a multisig or make the program immutable.
+- **Parimutuel UX.** Payout depends on final pools; a one-sided market resolves to `Voided` (refund). Creators can seed
+  both sides. No fees, no order book, no early exit (no selling a position before expiry).
+- **Feeds.** SOL/USD, BTC/USD, ETH/USD only (fresh devnet push feeds). `create_market` accepts any feed id; the UI and
+  scripts restrict to these three.
+- **Rounding.** Floor division; dust stays in the vault.
 
 ## Deployed on devnet
 
