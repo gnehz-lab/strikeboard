@@ -519,6 +519,16 @@
       "code": 6021,
       "name": "PriceAccountNotOwnedByReceiver",
       "msg": "Price account is not owned by an official Pyth receiver program"
+    },
+    {
+      "code": 6022,
+      "name": "InvalidPrice",
+      "msg": "Pyth price must be positive"
+    },
+    {
+      "code": 6023,
+      "name": "PriceConfidenceTooWide",
+      "msg": "Pyth confidence interval too wide relative to price"
     }
   ],
   "types": [

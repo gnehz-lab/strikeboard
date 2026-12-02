@@ -525,6 +525,16 @@ export type Strikeboard = {
       "code": 6021,
       "name": "priceAccountNotOwnedByReceiver",
       "msg": "Price account is not owned by an official Pyth receiver program"
+    },
+    {
+      "code": 6022,
+      "name": "invalidPrice",
+      "msg": "Pyth price must be positive"
+    },
+    {
+      "code": 6023,
+      "name": "priceConfidenceTooWide",
+      "msg": "Pyth confidence interval too wide relative to price"
     }
   ],
   "types": [
