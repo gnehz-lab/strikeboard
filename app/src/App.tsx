@@ -4,7 +4,7 @@ import { WalletModalProvider, WalletMultiButton } from "@solana/wallet-adapter-r
 import { PhantomWalletAdapter } from "@solana/wallet-adapter-phantom";
 import { SolflareWalletAdapter } from "@solana/wallet-adapter-solflare";
 import "@solana/wallet-adapter-react-ui/styles.css";
-import { RPC_URL } from "./lib/chain";
+import { RPC_URL, CLUSTER_LABEL } from "./lib/chain";
 import { AppProvider, useApp } from "./lib/hooks";
 import Markets from "./pages/Markets";
 import Detail from "./pages/Detail";
@@ -25,7 +25,10 @@ function useHash() {
 function Shell() {
   const { chainOk, programFound } = useApp();
   const hash = useHash();
-  const [, , page, arg] = hash.split("/");
+  // "#/market/<pk>" -> ["#", "market", "<pk>"]; also accept "?market=<pk>" (shareable link).
+  const qMarket = new URLSearchParams(location.search).get("market");
+  let [, page, arg] = hash.split("/");
+  if (qMarket && !location.hash) { page = "market"; arg = qMarket; }
   return (
     <>
       <header className="top">
@@ -37,7 +40,7 @@ function Shell() {
             <a href="#/portfolio" className={page === "portfolio" ? "on" : ""}>Portfolio</a>
             <a href="#/create" className={page === "create" ? "on" : ""}>Create</a>
           </nav>
-          <span className="cluster">devnet</span>
+          <span className="cluster">{CLUSTER_LABEL}</span>
           <WalletMultiButton />
         </div>
       </header>
